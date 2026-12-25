@@ -479,6 +479,8 @@
     rewards.optional = (plan.optional || []).map((m) => ({ index: m.index, name: name(m.card.id), icon: icon(m.card.id), at: at(m.i) }))
     rewards.rows = plan.noSafeSlot ? [{ text: 'Royal Access не бери: безопасной клетки нет.', warn: true, icon: '' }]
       : plan.moves.length ? [] : [{ text: 'Обязательных наград нет, выбери по желанию.', warn: false, icon: '' }]
+    if (state.rush && plan.moves.some((m) => m.card.id === 'access'))
+      rewards.rows.unshift({ text: 'Royal Access ставь обязательно: без неё к Атзири не попасть.', warn: true, icon: icon('access') })
     if (rewards.unseen.length)
       rewards.rows.push({ text: 'Подсказка закрывает клетки: ' + rewards.unseen.length + '. Наведи на карту выше или ниже, чтобы проверить и их.', warn: true, icon: '' })
   }

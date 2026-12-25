@@ -60,7 +60,7 @@ You can change the hotkeys in the settings. They work only while the game is in 
 
 - **Build temple**: the usual mode, grows the temple for loot.
 - **Smithies**: builds high-tier Smithies.
-- **Atziri run**: the shortest way to the boss.
+- **Atziri run**: the shortest way to the boss. After killing the Architect you must take the Royal Access card in the console, it is the key to Atziri: hover it and press F7 to see where to place it.
 - **Clear for the Snake**: crosses out the rooms that block the Snake, leads a path to the vaults in the way and switches to "Build temple" by itself once there is room. Do not place new rooms in this mode.
 
 ![Clear for the Snake](docs/clean.en.jpg)

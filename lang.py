@@ -138,6 +138,11 @@ OWN = {
     'Сам читает храм, когда открыта консоль, и говорит, когда жать Run Temple.': 'Reads the temple when the console opens and tells you when to press Run Temple.',
     'Храм ещё открыт. Закрой его кнопкой внизу, и я посчитаю следующий ход.': 'The temple is still open. Close it with the button below and I will solve the next turn.',
     'Всё стоит, жми Run Temple.': 'All placed, press Run Temple.', 'Забег идёт. Вернёшься, открой храм.': 'The run is on. When you are back, open the temple.',
+    'После убийства Архитектора обязательно': 'After killing the Architect you must',
+    'Убей Архитектора и возьми в консоли карту Royal Access. Наведи на неё курсор: покажу, куда поставить.': 'Kill the Architect and take the Royal Access card in the console. Hover it: I will show where to place it.',
+    'Возьми в консоли карту Royal Access, это ключ к Атзири. Наведи на неё курсор: покажу, куда поставить.': 'Take the Royal Access card in the console, it is the key to Atziri. Hover it: I will show where to place it.',
+    'Не закрывай храм без Royal Access: убей Архитектора, вернись к консоли и возьми эту карту.': 'Do not close the temple without Royal Access: kill the Architect, return to the console and take that card.',
+    'Royal Access ставь обязательно: без неё к Атзири не попасть.': 'You must place Royal Access: there is no way to Atziri without it.',
     'Комнаты стоят. Осталось нажать медальоны и Run Temple.': 'Rooms are placed. Use the medallions, then press Run Temple.',
     'Прочитать храм': 'Read the temple', 'Окно настроек': 'Settings window', 'Спрятать или вернуть план': 'Hide or show the plan',
     'Главная кнопка хода': 'Main turn button', 'Вторая кнопка хода': 'Second turn button', 'Этот ход / что дальше': 'This turn / future route',
@@ -160,6 +165,9 @@ OWN = {
     'Не найден Chrome или Edge: в нём идёт расчёт.': 'Chrome or Edge was not found: the solver runs in it.',
 }
 OWN_RULES = [
+    (r'^Убей Архитектора и возьми в консоли карту Royal Access\. Наведи на неё курсор и нажми (.*): покажу, куда поставить\.$', r'Kill the Architect and take the Royal Access card in the console. Hover it and press \1: I will show where to place it.'),
+    (r'^Убил Архитектора\? Обязательно возьми карту Royal Access\. Наведи на неё курсор и нажми (.*): покажу, куда поставить\.$', r'Architect dead? You must take the Royal Access card. Hover it and press \1: I will show where to place it.'),
+    (r'^Возьми в консоли карту Royal Access, это ключ к Атзири\. Наведи на неё курсор и нажми (.*): покажу, куда поставить\.$', r'Take the Royal Access card in the console, it is the key to Atziri. Hover it and press \1: I will show where to place it.'),
     (r'^В сумке было (\d+) из (\d+)$', r'\1 of \2 in the bag at the last scan'),
     (r'^В сумке было (\d+) из (\d+), полная: лишний выброси$', r'\1 of \2 in the bag, full: drop a spare one'),
     (r'^Лучше всего: (.*)$', r'Best: \1'), (r'^Уже хватает: (.*)$', r'Enough already: \1'),    (r'^Мешают змее, должны исчезнуть: (\d+)\..*$', r'Rooms blocking the Snake: \1. Do not place new rooms.'),

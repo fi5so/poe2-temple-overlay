@@ -22,7 +22,7 @@ import look
 import medallions
 from lang import tr
 
-VERSION = '1.5.0'
+VERSION = '1.5.1'
 NAME = 'Temple Builder Overlay'
 
 CODE = Path(__file__).resolve().parent  # файлы программы; в exe это временная папка
@@ -535,6 +535,7 @@ class Overlay:
         self.board_key = self.picker_key = None
         self.console, self.before, self.base, self.scanned, self.tries = False, None, None, 0, 0  # авторежим
         self.finished = False       # забег пройден, но храм ещё не закрыт
+        self.key_due = self.key_told = False    # в этом забеге надо забрать Royal Access, ключ к Атзири
         self.all_set = False        # карт в руке не осталось
         self.odd, self.asked = 0, 0
         self.lit, self.hover_y = set(), None    # подсвеченные клетки наград и где был курсор на прошлом снимке
@@ -712,10 +713,14 @@ class Overlay:
         self.finished, self.on_screen, self.asked = True, False, time.time()
         if shot['image']:
             keep_sample('open')
-        self.say(OPEN, 'info', 12)
+        self.say(KEEP if self.key_due else OPEN, 'warn' if self.key_due else 'info', 12)
 
     def report(self, data):
         self.plan = data
+        if data.get('rewards') or data.get('mode') != 'rush':
+            self.key_due = False
+        elif (self.fresh or self.on_screen) and not (data.get('loading') or data.get('edit') or data.get('pick') or data.get('view') == 'goal'):
+            self.key_due = any(KILL.search(r['text']) for r in data.get('rows', []))
         if self.waiting:
             self.waiting, self.fresh = False, True
             self.say(READING, 'info', 45)
@@ -934,14 +939,19 @@ class Overlay:
             h = in_front()
             if h and self.on_screen:
                 if self.temple_open(h):
-                    self.lost = None
+                    self.lost, self.key_told = None, False
                     self.stale(game_rect(h))
                 elif self.lost is None:
                     self.lost = time.time()
+                elif self.key_due and not self.key_told and 1.5 < time.time() - self.lost < 30:  # ушёл в забег
+                    self.key_told = True
+                    self.say(self.key_text('Убей Архитектора и возьми в консоли карту Royal Access.'), 'warn', 15)
                 elif time.time() - self.lost > 30:
                     self.on_screen = False  # храм закрыт: план вернёт только новый снимок
                     if self.plan.get('edit') or self.plan.get('pick'):
                         send('cancel')
+            elif h and self.key_due and not CFG['auto']:
+                self.remind(game_rect(h))
             elif h and self.finished and not CFG['auto']:
                 self.closed(game_rect(h))
             self.guard()
@@ -965,11 +975,23 @@ class Overlay:
             else:
                 self.say(f"Новый ход: нажми {CFG['keys']['scan']}.")
 
+    @staticmethod
+    def key_text(start):
+        """Напоминание про ключ. В авторежиме клавиша не нужна: награды читаются сами."""
+        return f"{start} Наведи на неё курсор{'' if CFG['auto'] else ' и нажми ' + CFG['keys']['scan']}: покажу, куда поставить."
+
+    def remind(self, rect):
+        """Консоль открыли посреди забега, а ключ ещё не забран: напоминаем, пока награды не прочитаны."""
+        if self.fresh or self.waiting or self.toast and self.toast[1] == 'error':
+            return
+        self.odd = self.odd + 1 if console_shown(rect) else 0
+        if self.odd >= 2:
+            here = is_building(piece(rect, *BUTTON))
+            self.say(self.key_text('Убил Архитектора? Обязательно возьми карту Royal Access.') if here else KEEP, 'warn', 1)
+
     def closed(self, rect):
         """Ждём, пока храм закроют, чтобы напомнить про следующий ход."""
-        sides = (('center', 870, 2, 1110, 78), ('center', 1450, 2, 1690, 78))
-        shown = max(similar(piece(rect, b, (24, 10)), f) for b, f in zip(sides, FRAME)) > .85
-        self.odd = self.odd + 1 if shown and is_building(piece(rect, *BUTTON)) else 0
+        self.odd = self.odd + 1 if console_shown(rect) and is_building(piece(rect, *BUTTON)) else 0
         if self.odd >= 3:
             self.odd, self.finished = 0, False
             self.say(f"Храм закрыт. Нажми {CFG['keys']['scan']}, посчитаю следующий ход.")
@@ -992,7 +1014,7 @@ class Overlay:
         self.draw_picker(rect if temple and self.plan.get('pick') else None)
         self.draw_board(rect if temple and not self.plan.get('pick') else None)
         p = self.plan
-        needed = CFG['list'] or p.get('edit') or p.get('pick') or p.get('primary') or p.get('alt') or p.get('rewards') or self.ready()
+        needed = CFG['list'] or p.get('edit') or p.get('pick') or p.get('primary') or p.get('alt') or p.get('rewards') or self.key_due or self.ready()
         self.draw_panel(rect if (temple and needed) or (h and self.toast and not self.opened) else None, temple)
         self.draw_pouch(rect if self.pouch_open else None)
         self.draw_setup(rect)
@@ -1067,7 +1089,7 @@ class Overlay:
         x = rect[0] + max(0, min(CFG['panel'][0], rect[2] - rect[0] - 150))
         y = rect[1] + max(0, min(CFG['panel'][1], rect[3] - rect[1] - 60))
         p = {k: v for k, v in self.plan.items() if k not in ('geometry', 'route', 'message', 'level', 'done')} if temple else None
-        key = json.dumps([p, self.toast and self.toast[:2], self.panel.hover, self.target, CFG['keys'], CFG['size'], self.placed, CFG['auto'], lang.language, rect, x, y])
+        key = json.dumps([p, self.key_due, self.toast and self.toast[:2], self.panel.hover, self.target, CFG['keys'], CFG['size'], self.placed, CFG['auto'], lang.language, rect, x, y])
         if key == self.panel.key and self.panel.shown:
             return
         self.panel.key = key
@@ -1119,6 +1141,10 @@ class Overlay:
             s.line()
         for r in rows:
             s.text(tr(r['text'].replace(', и сними храм ещё раз', '') if CFG['auto'] else r['text']), look.WARN if r.get('warn') else look.TEXT, 14, icon=icon(r.get('icon'), 30))
+        if self.key_due and p.get('view') != 'goal':
+            s.line()
+            s.text(tr('После убийства Архитектора обязательно'), look.GOLD, 16, True)
+            s.text(tr(self.key_text('Возьми в консоли карту Royal Access, это ключ к Атзири.')), look.WARN, 15)
         s.line()
         steps = [(tr(p[k]), c, st, None) for k, c, st in (('primary', 'done', 'main'), ('alt', 'alt', '')) if p.get(k)]
         if steps:
@@ -1300,6 +1326,8 @@ def is_console(image):
 BUTTON = ('center', 1080, 1297, 1480, 1342), (50, 6), 'RGB'
 COUNTER = ('center', 1235, 1365, 1345, 1400), (44, 14)
 OPEN = 'Храм ещё открыт. Закрой его кнопкой внизу, и я посчитаю следующий ход.'
+KEEP = 'Не закрывай храм без Royal Access: убей Архитектора, вернись к консоли и возьми эту карту.'
+KILL = re.compile('^Defeat the Architect at|Reach the Architect this turn')     # решатель ведёт к Архитектору в этом же забеге
 
 
 def piece(rect, box, size, mode='L'):
@@ -1308,6 +1336,12 @@ def piece(rect, box, size, mode='L'):
     w, k = rect[2] - rect[0], (rect[3] - rect[1]) / 1440
     zero = rect[0] + {'center': w / 2 - 1280 * k, 'left': 0, 'right': w - 2560 * k}[side]
     return grab(*(round(v) for v in (zero + x0 * k, rect[1] + y0 * k, zero + x1 * k, rect[1] + y1 * k))).convert(mode).resize(size)
+
+
+def console_shown(rect):
+    """То же, что is_console, но прямо с экрана."""
+    sides = (('center', 870, 2, 1110, 78), ('center', 1450, 2, 1690, 78))
+    return max(similar(piece(rect, b, (24, 10)), f) for b, f in zip(sides, FRAME)) > .85
 
 
 def is_building(button):

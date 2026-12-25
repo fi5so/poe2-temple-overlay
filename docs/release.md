@@ -8,6 +8,11 @@ In-game overlay for the Vaal temple in Path of Exile 2: shows right on the tiles
 - Auto mode (test): reads the temple by itself when the console opens.
 - English and Russian, your own hotkeys (Shift+F7).
 
+**New in 1.5.1**
+
+- Atziri run: the overlay now reminds you to take the Royal Access card after killing the Architect, the key to Atziri. Hover the card, press your hotkey and it shows where to place it.
+- It no longer tells you to close the temple while Royal Access is still to be taken.
+
 **New in 1.5.0**
 
 - New setting "Show on streams and screen recordings": viewers in Discord or OBS can now see the overlay. Share the whole screen, not just the game window.
