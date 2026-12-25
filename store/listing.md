@@ -1,6 +1,6 @@
-# Страница в Microsoft Store
+# Microsoft Store page
 
-Тексты для Partner Center. Скриншоты: `store/shots`.
+Texts for Partner Center. Screenshots: `store/shots`.
 
 - **Name:** Temple Overlay
 - **Category:** Utilities & tools
@@ -50,7 +50,7 @@ Temple Overlay: неофициальный помощник для храма В
 
 Ходы считает Temple Solver, автор HonorCodes, он вложен по лицензии MPL-2.0. Исходный код: https://github.com/fi5so/poe2-temple-overlay
 
-## Why runFullTrust (поле Submission options)
+## Why runFullTrust (Submission options field)
 
 This is a classic Win32 desktop app (Python with tkinter) packaged as MSIX. It needs full trust to register global hotkeys, take a screenshot of the game window, draw transparent click-through windows over it, show a tray icon and start the installed Chrome or Edge in headless mode for local calculations. It does not need administrator rights.
 

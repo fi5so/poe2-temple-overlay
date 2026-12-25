@@ -1,15 +1,13 @@
-Оверлей для храма Ваал в Path of Exile 2: показывает прямо в игре, какую комнату куда ставить.
+In-game overlay for the Vaal temple in Path of Exile 2: shows right on the tiles which room goes where.
 
-**Как запустить:** скачай `TempleOverlay.exe`, открой его, в игре открой консоль храма и нажми F7. Нужны Windows 10/11 и Chrome или Edge, игра в окне без рамки. Файл не подписан, поэтому Windows может предупредить: «Подробнее» → «Выполнить в любом случае».
+**How to start:** download `TempleOverlay.exe`, run it, open the temple console in the game and press F7. You need Windows 10/11, Chrome or Edge, and the game in borderless windowed mode. The file is not signed, so Windows may warn you: "More info" → "Run anyway".
 
-- План хода рисуется на клетках храма: комнаты, медальоны, награды Архитектора.
-- F8: какие медальоны брать, а какие нет.
-- Режимы: «Строим храм», «Кузницы», «Атзири», «Очистка под змею».
-- Авторежим (тест): сам читает храм, когда открыта консоль.
-- Русский и английский, свои клавиши (Shift+F7).
+- The turn plan is drawn on the temple: rooms, medallions, Architect rewards.
+- F8: which medallions to take and which to skip.
+- Modes: Build temple, Smithies, Atziri run, Clear for the Snake.
+- Auto mode (test): reads the temple by itself when the console opens.
+- English and Russian, your own hotkeys (Shift+F7).
 
-*In-game overlay for the Vaal temple, Russian and English UI. Open the temple console, press F7. Settings: Shift+F7, medallions: F8.*
+Planning is done by [Temple Solver](https://github.com/HonorCodes/a-temple-solver) by HonorCodes. The overlay only looks at the screen: it presses nothing in the game and does not read its memory. Not affiliated with Grinding Gear Games.
 
-Расчёт: [Temple Solver](https://github.com/HonorCodes/a-temple-solver), автор HonorCodes. Программа только смотрит на экран: в игре ничего не нажимает и память не читает. Проект не связан с Grinding Gear Games.
-
-[Инструкция](https://github.com/fi5so/poe2-temple-overlay#readme) · [Instructions in English](https://github.com/fi5so/poe2-temple-overlay/blob/main/README.en.md)
+[Instructions](https://github.com/fi5so/poe2-temple-overlay#readme) · [Инструкция на русском](https://github.com/fi5so/poe2-temple-overlay/blob/main/README.ru.md)

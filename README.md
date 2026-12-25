@@ -1,120 +1,118 @@
-# Храм PoE2 поверх игры
+# PoE2 Temple Overlay
 
-**Русский** · [English](README.en.md)
+**English** · [Русский](README.ru.md)
 
-Оверлей для храма Ваал в Path of Exile 2: по клавише снимает консоль храма, считает лучший ход и рисует прямо на клетках, какую комнату куда ставить.
+An in-game overlay for the Vaal temple in Path of Exile 2. Press a key: it takes a screenshot of the temple console, works out the best turn and draws right on the tiles which room goes where.
 
-**[Скачать TempleOverlay.exe](https://github.com/fi5so/poe2-temple-overlay/releases/latest/download/TempleOverlay.exe)** · [все версии](https://github.com/fi5so/poe2-temple-overlay/releases)
+**[Download TempleOverlay.exe](https://github.com/fi5so/poe2-temple-overlay/releases/latest/download/TempleOverlay.exe)** · [all versions](https://github.com/fi5so/poe2-temple-overlay/releases)
 
-![План хода](docs/plan.jpg)
+![Turn plan](docs/plan.en.jpg)
 
-## Что умеет
+## What it does
 
-- показывает на храме, какие комнаты ставить и в каком порядке;
-- подсказывает, куда потратить медальоны защиты и улучшения;
-- раскладывает награды Архитектора;
-- ведёт к Атзири или строит кузницы, если выбрать такой режим;
-- помогает очистить храм, чтобы построить в нём «змею»: одну длинную цепочку комнат;
-- прямо в забеге говорит, какие медальоны поднимать, а какие нет.
+- shows which rooms to place on the temple, and in what order;
+- tells you where to use protection and upgrade medallions;
+- places the Architect's rewards;
+- heads for Atziri or builds Smithies if you pick that mode;
+- helps you clear the temple to build a Snake: one long chain of rooms;
+- tells you during a run which medallions to pick up and which to skip.
 
-## Быстрый старт
+## Quick start
 
-Нужны Windows 10/11, Chrome или Edge и интернет хотя бы при первом запуске. В настройках игры поставь режим «окно без рамки».
+You need Windows 10/11, Chrome or Edge, and an internet connection at least for the first start. Set the game to borderless windowed mode.
 
-1. Скачай и запусти `TempleOverlay.exe`, установка не нужна. Файл не подписан, поэтому Windows может предупредить: «Подробнее» → «Выполнить в любом случае». Сверху экрана на пару секунд появится «Храм запущен», а у часов значок-сундук.
-2. В игре открой консоль храма, убери курсор с храма и нажми **F7**.
-3. Поставь комнаты по номерам, нажми отмеченные медальоны и запускай храм.
-4. После забега закрой храм красной кнопкой внизу консоли. Когда придут новые карты, снова нажми **F7**.
+1. Download and run `TempleOverlay.exe`, there is nothing to install. The file is not signed, so Windows may warn you: "More info" → "Run anyway". "Temple overlay is running" appears at the top of the screen for a few seconds, and a chest icon near the clock.
+2. In the game, open the temple console, move the cursor off the temple and press **F7**.
+3. Place the rooms by number, use the marked medallions and run the temple.
+4. After the run, close the temple with the red button at the bottom of the console. When you get new cards, press **F7** again.
 
-Пока не нажмёшь F7, плана на экране нет. Он виден, пока открыта консоль, потом исчезает сам.
+There is no plan on the screen until you press F7. It stays while the console is open, then disappears by itself.
 
-## Что значат значки
+## What the marks mean
 
-| На храме | Что делать |
+| On the temple | What to do |
 |---|---|
-| Жёлтая клетка с номером | поставить сюда комнату, по порядку номеров |
-| Голубой замок | нажать сюда медальон защиты (Juatalotli) |
-| Зелёная стрелка | нажать сюда медальон улучшения (Quipolatl) |
-| Бирюзовые клетки | путь к боссу, пунктиром ещё пустые |
-| Красный крест | эта комната мешает змее и должна исчезнуть |
+| Yellow tile with a number | place a room here, in the order of the numbers |
+| Blue lock | use a protection medallion here (Juatalotli) |
+| Green arrow | use an upgrade medallion here (Quipolatl) |
+| Teal tiles | the way to the boss, dashed ones are still empty |
+| Red cross | this room blocks the Snake and has to go |
 
-## Клавиши
+## Hotkeys
 
-| Клавиша | Что делает |
+| Key | What it does |
 |---|---|
-| F7 | прочитать храм и посчитать ход (новые карты = прошлый ход сыгран по плану) |
-| F8 | какие медальоны брать, а какие нет; открывается и в забеге |
-| F6 | спрятать или вернуть план |
-| Ctrl+F7 | главная кнопка хода, например «Карты перекрутил» |
-| Shift+F7 | настройки |
+| F7 | read the temple and plan the turn (new cards = the last turn was played as planned) |
+| F8 | which medallions to take and which to skip, works during a run too |
+| F6 | hide or show the plan |
+| Ctrl+F7 | the main button of the turn, such as "Rerolled in game" |
+| Shift+F7 | settings |
 
-Клавиши меняются в настройках и работают, только когда игра впереди. Раскладка и регистр не важны. Окна двигаются за заголовок.
+You can change the hotkeys in the settings. They work only while the game is in front, in any keyboard layout. Drag a window by its title to move it.
 
-![Настройки и список медальонов](docs/settings.png)
+![Settings and the medallion list](docs/settings.en.png)
 
-## Режимы
+## Modes
 
-- **Строим храм**: обычный режим, растит храм ради добычи.
-- **Кузницы**: собирает кузницы высокого уровня.
-- **Атзири**: кратчайший путь к боссу.
-- **Очистка под змею**: отмечает крестом комнаты, которые мешают змее, ведёт дорогу к мешающим хранилищам и сама включает «Строим храм», когда место свободно. Новых комнат в этом режиме не ставь.
+- **Build temple**: the usual mode, grows the temple for loot.
+- **Smithies**: builds high-tier Smithies.
+- **Atziri run**: the shortest way to the boss.
+- **Clear for the Snake**: crosses out the rooms that block the Snake, leads a path to the vaults in the way and switches to "Build temple" by itself once there is room. Do not place new rooms in this mode.
 
-![Очистка под змею](docs/clean.jpg)
+![Clear for the Snake](docs/clean.en.jpg)
 
-**Авторежим (тест)** включается в настройках: программа сама читает храм, когда открыта консоль, отмечает поставленные комнаты и говорит, когда жать Run Temple. Последние 30 снимков экрана наград и открытого храма сохраняются только на твоём компьютере, в папке `samples`, чтобы можно было проверить распознавание.
+**Auto mode (test)** is a checkbox in the settings: the overlay reads the temple by itself when the console opens, ticks off the rooms you placed and tells you when to press Run Temple. The last 30 screenshots of the reward screen and the open temple are kept only on your computer, in the `samples` folder, so the recognition can be checked.
 
-## Награды Архитектора
+## Architect rewards
 
-Наведи в игре курсор на карту награды, чтобы на храме загорелись зелёные клетки, и нажми F7. Если подсказка игры что-то закрыла, наведи на другую карту и нажми ещё раз: клетки сложатся вместе.
+Hover over a reward card in the game so that the green tiles light up on the temple, then press F7. If the game tooltip covers some tiles, hover over another card and press F7 again: the tiles add up.
 
-## Если не работает
+## Troubleshooting
 
-| Что не так | Что сделать |
+| Problem | What to do |
 |---|---|
-| F7 ничего не делает | проверь, что у часов есть сундук, а игра в окне без рамки и впереди. Если у клавиши в настройках написано «занята», её держит другая программа: выбери другую |
-| Игра запущена от администратора | запусти оверлей тоже от администратора, иначе клавиши до него могут не дойти |
-| Клетка прочитана неверно | убери курсор с храма и нажми F7 ещё раз. Не помогло: «Исправить», потом покажи клетку, карту или медальон |
-| «Подсказка закрыла…» | курсор был на храме, и подсказка игры закрыла клетки. Отведи его в сторону и сними снова |
-| Подсказок нет, хотя забег пройден | храм ещё открыт. Закрой его красной кнопкой внизу консоли |
-| «Не найден Chrome или Edge» | поставь один из них в обычную папку: в нём идёт расчёт |
-| «Программа уже запущена» | она в трее, значок-сундук может быть спрятан под стрелкой у часов |
-| Панели слишком крупные или мелкие | «Размер панели» в настройках. Уехали за край: «Вернуть панель на место» |
+| F7 does nothing | check that the chest icon is near the clock and the game is borderless and in front. If the settings show the key as taken, another program holds it: pick a different one |
+| The game runs as administrator | run the overlay as administrator too, otherwise the hotkeys may not reach it |
+| A tile was read wrong | move the cursor off the temple and press F7 again. If that does not help, press "Fix" and point at the tile, card or medallion |
+| It says the tooltip covered some tiles | the cursor was over the temple. Move it away and press F7 again |
+| No hints after a run | the temple is still open. Close it with the red button at the bottom of the console |
+| Chrome or Edge not found | install one of them in its usual folder: the calculation runs in it |
+| Already running | it is in the tray, the chest icon may be hidden behind the arrow near the clock |
+| Panels are too big or too small | "Panel size" in the settings. If a panel is off the screen, press "Reset panel position" |
 
-![Правка клетки](docs/fix.png)
+Tested on the English game client at 2560×1440. Recognition may fail at other resolutions and languages. Found a bug? [Open an issue](https://github.com/fi5so/poe2-temple-overlay/issues/new/choose) and attach a screenshot of the console.
 
-Проверено на английском клиенте игры в 2560×1440. На других разрешениях и языках распознавание может ошибаться. Нашёл ошибку: [напиши](https://github.com/fi5so/poe2-temple-overlay/issues/new/choose) и приложи скриншот консоли.
+## Quit, update, remove
 
-## Как закрыть, обновить и удалить
+- **Quit:** right-click the chest icon near the clock → "Quit". The X only hides the overlay to the tray, and the program quits by itself a couple of minutes after you close the game. Both can be turned off in the settings.
+- **Update:** the "About" tab in the settings tells you about a new version. Download the new exe and replace the old one, your settings stay.
+- **Remove:** quit the program, then delete the exe and the `%LOCALAPPDATA%\TempleOverlay` folder with your settings and progress.
 
-- **Закрыть:** правой кнопкой по сундуку у часов → «Выход». Крестик только сворачивает в трей, а через пару минут после закрытия игры программа выключается сама. И то и другое можно отключить в настройках.
-- **Обновить:** о новой версии скажут настройки, вкладка «О программе». Скачай новый exe и замени старый, настройки сохранятся.
-- **Удалить:** выйди из программы, удали exe и папку `%LOCALAPPDATA%\TempleOverlay`: там настройки и прогресс.
+## Safety and privacy
 
-## Безопасность и приватность
+- The overlay only looks at the screen: it presses nothing in the game and does not read its memory. This is an unofficial tool, so decide for yourself whether to use it.
+- Screenshots are never sent anywhere. The program goes online for the solver code on the Temple Solver site and for the latest version number on GitHub. You can turn the version check off. More: [privacy policy](PRIVACY.md).
+- GitHub builds the exe straight from this code: [builds](https://github.com/fi5so/poe2-temple-overlay/actions).
 
-- Программа только смотрит на экран: в игре ничего не нажимает и память не читает. Это неофициальный инструмент, решай сам, пользоваться ли им.
-- Снимки экрана никуда не отправляются. В сеть программа ходит за кодом расчёта на сайт Temple Solver и за номером последней версии на GitHub, проверку версии можно выключить. Подробнее: [политика приватности](PRIVACY.md).
-- Exe собирает GitHub прямо из этого кода: [сборки](https://github.com/fi5so/poe2-temple-overlay/actions).
+## For developers
 
-## Для разработчиков
+You need [Python 3.10+](https://www.python.org/downloads/) (tick "Add to PATH" when installing). `start.bat` installs the libraries and starts the program, `build.bat` builds `dist\TempleOverlay.exe`.
 
-Нужен [Python 3.10+](https://www.python.org/downloads/) (при установке отметь «Add to PATH»). `start.bat` поставит библиотеки и запустит программу, `build.bat` соберёт `dist\TempleOverlay.exe`.
+The planning and recognition are done by the code of [Temple Solver](https://github.com/HonorCodes/a-temple-solver). It is downloaded from the author's site at startup and runs in a hidden browser on your computer. Without a connection a saved copy is used.
 
-Расчёт и распознавание делает код сайта [Temple Solver](https://github.com/HonorCodes/a-temple-solver). Он скачивается с сайта автора при запуске и выполняется в невидимом браузере на твоём компьютере. Без сети берётся сохранённая копия.
-
-| Файл | Что в нём |
+| File | What is inside |
 |---|---|
-| `temple.py` | сервер, снимок экрана, окна, клавиши |
-| `bridge.js` | связь с сайтом, награды, очистка под змею |
-| `look.py` | внешний вид |
-| `medallions.py` | какие медальоны брать |
-| `lang.py` | тексты на двух языках |
-| `config.json` | настройки по умолчанию |
+| `temple.py` | server, screen capture, windows, hotkeys |
+| `bridge.js` | link to the site, rewards, clearing for the Snake |
+| `look.py` | appearance |
+| `medallions.py` | which medallions to take |
+| `lang.py` | texts in both languages |
+| `config.json` | default settings |
 
-Пакет для Microsoft Store: `python store\pack.py` из окружения `build\env`, имя и издатель лежат в `store/identity.json`. Расчёт вложен внутрь, поэтому эта версия ничего не скачивает.
+Microsoft Store package: run `python store\pack.py` from the `build\env` environment, the name and publisher are in `store/identity.json`. The solver is included, so that version downloads nothing.
 
-Новая версия: поменяй `VERSION` в `temple.py` и текст в `docs/release.md`, потом отправь метку `vX.Y.Z`. GitHub сам соберёт exe и выложит релиз.
+New version: change `VERSION` in `temple.py` and the text in `docs/release.md`, then push a `vX.Y.Z` tag. GitHub builds the exe and publishes the release.
 
-## Лицензия
+## License
 
-[MPL-2.0](LICENSE), как у Temple Solver. Спасибо [HonorCodes](https://github.com/HonorCodes) за расчёт. Картинки игры принадлежат Grinding Gear Games, проект с ними не связан.
+[MPL-2.0](LICENSE), same as Temple Solver. Thanks to [HonorCodes](https://github.com/HonorCodes) for the solver. Game images belong to Grinding Gear Games, this project is not affiliated with them.

@@ -1,4 +1,4 @@
-# Метка vX.Y.Z собирает exe и выкладывает его в релиз.
+# Pushing a vX.Y.Z tag builds the exe and publishes it as a release.
 name: release
 on:
   push:
