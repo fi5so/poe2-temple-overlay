@@ -346,6 +346,19 @@ class Sheet:
             self.hits.append(((right - k(28), top, right, top + h), clear))
         self.y += h + k(3)
 
+    def check(self, title, command, on):
+        """Галочка с подписью."""
+        k, h = self.px, self.px(30)
+        x, mid, r = self.pad + k(6), self.y + h / 2, k(9)
+        if self.hover == command:
+            self.d.rounded_rectangle([self.pad, self.y, self.w - self.pad, self.y + h], k(6), fill=(90, 70, 30, 90))
+        self.d.rounded_rectangle([x, mid - r, x + 2 * r, mid + r], k(4), fill=GOLD if on else '#2b2214', outline=GOLD if on else '#8a6d33', width=max(1, k(1.5)))
+        if on:
+            self.d.line([x + r * .45, mid, x + r * .85, mid + r * .45, x + r * 1.55, mid - r * .5], fill='#1b1305', width=k(2.6), joint='curve')
+        self.d.text((x + 2 * r + k(10), mid), title, font=font(k(15)), fill=TEXT, anchor='lm')
+        self.hits.append(((self.pad, self.y, self.w - self.pad, self.y + h), command))
+        self.y += h + k(2)
+
     def tiles(self, items, columns=8):
         """Сетка картинок-кнопок: (команда, картинка, выбрана)."""
         k, gap = self.px, self.px(4)

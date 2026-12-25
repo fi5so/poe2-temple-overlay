@@ -2,7 +2,7 @@
 
 Программа только смотрит на экран. В игру она ничего не нажимает и память не читает.
 """
-import atexit, base64, ctypes, hashlib, io, json, mimetypes, os, queue, re, struct, subprocess, sys, threading, time, zlib
+import atexit, ctypes, hashlib, io, json, mimetypes, os, queue, re, struct, subprocess, sys, threading, time
 import urllib.error, urllib.request, webbrowser
 from ctypes import wintypes
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -21,7 +21,7 @@ import lang
 import look
 from lang import tr
 
-VERSION = '1.2.3'
+VERSION = '1.2.4'
 
 CODE = Path(__file__).resolve().parent  # файлы программы; в exe это временная папка
 HERE = CODE                             # настройки, сохранённый сайт и прогресс
@@ -44,7 +44,7 @@ ORIGIN = f'http://127.0.0.1:{PORT}'
 
 def save(**changes):
     CFG.update(changes)
-    keep = ('keys', 'language', 'mode', 'list', 'auto', 'buttons', 'size', 'updates', 'panel')
+    keep = ('keys', 'language', 'mode', 'list', 'auto', 'tray', 'with_game', 'size', 'updates', 'panel')
     MINE.write_text(json.dumps({k: CFG[k] for k in keep}, ensure_ascii=False, indent=2), encoding='utf-8')
 
 
@@ -539,17 +539,24 @@ class Overlay:
         self.root.after(30, self.pump)
 
     def say(self, message, level='info', seconds=8):
+        if self.hidden and message:
+            return  # свёрнуты в трей: молчим
         self.toast = (message, level, time.time() + seconds) if message else None
 
     def key(self, name):
         if name in ('settings', 'settings:tray'):
             self.opened = None if self.opened else ('tray' if name.endswith('tray') else 'game')
             self.note = None
+            if name.endswith('tray'):
+                self.hidden = False
             return
+        if name.startswith('close:'):
+            return self.close(name[6:])
         if name.startswith('set:'):
             return self.set(*name.split(':')[1:])
         if name == 'overlay':
             if not self.on_screen:
+                self.hidden = False
                 return self.say(f"Открой консоль храма и нажми {CFG['keys']['scan']}.")
             self.hidden = not self.hidden
             return
@@ -587,6 +594,20 @@ class Overlay:
         elif not self.on_screen:
             return self.say(f"Открой консоль храма и нажми {CFG['keys']['scan']}.")
         send(name)
+
+    def close(self, window):
+        """Крестик. По настройке сворачивает в трей всё сразу или убирает только своё окно."""
+        global capture
+        if window == 'settings' or CFG['tray']:
+            self.opened = capture = None
+        if window == 'plan' or CFG['tray']:
+            self.hidden = True
+        if CFG['tray']:
+            k = CFG['keys']
+            back = f"Свернул в трей. Вернуть: {self.on_screen and k['overlay'] or k['scan']}."
+            self.toast = (back, 'info', time.time() + 4)  # в игре
+            if in_front() is None:
+                notify(back)
 
     def temple_is_open(self):
         self.finished, self.on_screen, self.asked = True, False, time.time()
@@ -631,6 +652,8 @@ class Overlay:
         elif what == 'auto':
             save(auto=not CFG['auto'])
             self.console, self.before, self.placed, self.tries = False, None, [], 0
+        elif what in ('tray', 'with_game'):
+            save(**{what: not CFG[what]})
         elif what == 'size':
             save(size=int(value))
         elif what == 'panel':
@@ -658,8 +681,6 @@ class Overlay:
         elif what == 'open':
             webbrowser.open({'page': f"https://github.com/{CFG['project']}", 'solver': 'https://github.com/HonorCodes/a-temple-solver',
                              'new': f"https://github.com/{CFG['project']}/releases/latest"}[value])
-        elif what == 'quit':
-            self.root.quit()
 
     def bind(self, action, key, plain):
         if plain:
@@ -688,6 +709,7 @@ class Overlay:
             return  # на старой Windows наши метки попали бы в снимок
         if image is None:
             self.console, self.before, self.tries, self.lit, self.odd = False, None, 0, set(), 0
+            self.hidden = False  # свернули до следующего открытия консоли
             return
         if self.opened or self.waiting or self.fresh or p.get('loading') or p.get('edit') or p.get('pick'):
             self.before = None
@@ -763,7 +785,10 @@ class Overlay:
 
     def auto_scan(self):
         self.tries += 1
+        hidden = self.hidden
         self.key('scan')
+        if hidden:  # свёрнутое само не вылезает
+            self.hidden, self.toast = True, None
 
     def ready(self):
         """Все комнаты этого хода стоят."""
@@ -847,7 +872,7 @@ class Overlay:
             self.browser, self.browser_at = open_site(), now
         if win32gui.FindWindow(None, CFG['game_title']):
             self.seen_game = now
-        elif self.seen_game and now - self.seen_game > 120:
+        elif CFG['with_game'] and self.seen_game and now - self.seen_game > 120:
             self.root.quit()
 
     # ---------- рисование ----------
@@ -915,7 +940,7 @@ class Overlay:
             return self.panel.sheet(s)
         mode = next((m for m in MODES if m[0] == p.get('mode')), None)
         fixing = p.get('edit') or p.get('pick')
-        s.head(tr('Правка' if fixing else p.get('title') or 'Храм'), icon(mode and mode[2], 30), 'overlay')
+        s.head(tr('Правка' if fixing else p.get('title') or 'Храм'), icon(mode and mode[2], 30), 'close:plan')
         if self.toast:
             s.text(tr(self.toast[0]), look.COLORS[self.toast[1]], bold=True)
         elif fixing:
@@ -977,7 +1002,7 @@ class Overlay:
     def setup_sheet(self, scale):
         s = look.Sheet(scale, self.icons, self.setup.hover, 460)
         icon = lambda path, size: self.icons.get(path, s.px(size))
-        s.head(tr('Настройки'), icon('assets/IconVault.webp', 30), 'settings')
+        s.head(tr('Настройки'), icon('assets/IconVault.webp', 30), 'close:settings')
         s.buttons([(tr(t), f'set:tab:{k}', 'on' if self.tab == k else '', None)
                    for k, t in (('general', 'Общее'), ('keys', 'Клавиши'), ('about', 'О программе'))])
         s.line()
@@ -991,11 +1016,16 @@ class Overlay:
             s.buttons([(t, f'set:lang:{k}', 'on' if lang.language == k else '', None) for k, t in (('ru', 'Русский'), ('en', 'English'))])
             s.text(tr('Размер панели'), look.DIM, 14)
             s.buttons([(f'{n}%', f'set:size:{n}', 'on' if CFG['size'] == n else '', None) for n in (85, 100, 115, 130)])
-            s.row(tr('Авторежим (тест)'), tr('Да' if CFG['auto'] else 'Нет'), 'set:auto', on=CFG['auto'])
+            s.check(tr('Авторежим (тест)'), 'set:auto', CFG['auto'])
             s.text(tr('Сам читает храм, когда открыта консоль, и говорит, когда жать Run Temple.'), look.DIM, 13)
-            s.row(tr('Список ходов рядом с храмом'), tr('Да' if CFG['list'] else 'Нет'), 'set:list', on=CFG['list'])
+            s.check(tr('Список ходов рядом с храмом'), 'set:list', CFG['list'])
             s.line()
-            s.buttons([(tr('Вернуть панель на место'), 'set:panel', '', None), (tr('Выйти из программы'), 'set:quit', '', None)])
+            s.text(tr('Сворачивание и закрытие'), look.DIM, 14)
+            s.check(tr('Крестик сворачивает всё в трей'), 'set:tray', CFG['tray'])
+            s.check(tr('Выключаться после закрытия игры'), 'set:with_game', CFG['with_game'])
+            s.text(tr('Выключить сразу: правой кнопкой по сундуку у часов, потом «Выход».'), look.DIM, 13)
+            s.line()
+            s.buttons([(tr('Вернуть панель на место'), 'set:panel', '', None)])
         elif self.tab == 'keys':
             s.text(tr(self.note[0]) if self.note else tr('Нажми на строку, потом на новую клавишу. Esc отменяет.'),
                    look.COLORS[self.note[1]] if self.note else look.DIM, 14)
@@ -1015,7 +1045,7 @@ class Overlay:
                 s.text(tr(self.update[0]), look.COLORS[self.update[1]], bold=True)
             new = self.update and self.update[2]
             s.buttons([(tr('Открыть страницу загрузки'), 'set:open:new', 'main', None)] if new else [(tr('Проверить обновления'), 'set:check', 'main', None)])
-            s.row(tr('Проверять при запуске'), tr('Да' if CFG['updates'] else 'Нет'), 'set:updates', on=CFG['updates'])
+            s.check(tr('Проверять при запуске'), 'set:updates', CFG['updates'])
             s.line()
             s.text(tr('Ходы считает Temple Solver, автор HonorCodes.'), size=14)
             s.text(tr('Лицензия MPL-2.0. Проект не связан с Grinding Gear Games.'), look.DIM, 13)
@@ -1097,13 +1127,13 @@ FRAME = [Image.frombytes('L', (24, 10), bytes.fromhex(h)) for h in (
     '2527353a28202f2a220b0609353b323124361f2d271315101d1d272e241f21251d0c0609191b1b19171e1719170a090a161820201d181919150a0707')]
 
 
-def part(image, box, size, left=0, top=0):
+def part(image, box, size, mode='L'):
     """Место на экране в координатах 2560x1440: интерфейс игры растёт с высотой, x считаем от center, left или right."""
     side, x0, y0, x1, y1 = box
     w, h = image.size
     k = h / 1440
     zero = {'center': w / 2 - 1280 * k, 'left': 0, 'right': w - 2560 * k}[side]
-    return image.crop(tuple(round(v) for v in (zero + x0 * k, y0 * k, zero + x1 * k, y1 * k))).convert('L').resize(size)
+    return image.crop(tuple(round(v) for v in (zero + x0 * k, y0 * k, zero + x1 * k, y1 * k))).convert(mode).resize(size)
 
 
 def is_console(image):
@@ -1114,50 +1144,23 @@ def is_console(image):
 
 # Нижняя кнопка консоли, пока храм строится: «Place a Room» и «Run Temple». После забега там «Close Temple»:
 # храм ещё открыт, и подсказки к следующему ходу появятся только после закрытия.
-BUTTON = ('center', 1070, 1292, 1490, 1346), (105, 14)
-BUILDING = [Image.frombytes('L', BUTTON[1], zlib.decompress(base64.b64decode(h))) for h in (
-    'eNpNlP1PHEUYx3+z5W5v32Z2dnd2dmff7xAD2kPe305ehJMQesUI0lpprdE0kSqIUKq2QCXYNqVNJDGNURN/8M/0mdk94rO795KdmU++z8u3F/kDZlWp1Wqqqmm6DEOGCY'
-    'EQwhCWZRFCbNt2IFwZ8AP+ExEWxgiLD4TMYmtxjK6pKpxbq5oDPupluDnlK5eUEiAQcAvCJcQuEbQIYLmCJWjFMguJKLYXOE3XNE2tsqkmZikfn7PVSx1SBCqFYIEghQ5B'
-    '8TzmsW54ELRQ5thyGfDEpoImnkKappLZcZ4OXTMUVWLgJb4kYGIZQBA3cVzbSSI3YJwHQcADn4dhGPGQUp/SLCTUxX5ELIfAJoxKGtylMl2vKcZ7w/2JqRpdjtAvPjD59n'
-    'Cv1XmeEhcvrBF3dP+rvaOtl4+2/DgOljf8JIn6z3YPp933v99+tOnSzd0HB336jTFM+JbVTSRABUuoqpnpu7N9ACqKgq0iCZAGfWd79PX87xal5ORPmp23WHJ3/U19KM2y'
-    '8PSvNMuz6I/21+eN11M0Pr3+2Q/MXjy39y8s89N/3aJFLFE5qQo0qXpjsLdONJkvqLkorKy6Y97fnv/8g5eO5177+beZD5+yNOXLf3+5GufZ2NHFR2mjnr76+O6t5VOWsI'
-    'WzF5PUt5+1vvtn1jt+k9iyaLasmiyZaWpG4x0e2j2K7G7ZduIxEKrdedBvTp0YyNh4+GRn+rnHubvw68hEnIVbP50cRnkWnx5ejLfOGKfTR8dz2DEft+6tPlldepjJ/MBJ'
-    '8jjob6WqVNSwlTD9SqVSLSepVhPvDaN6+3aPOvmLN5zv+dGz4cc307zdfpoOxnHfQePtF6NREh63Jk6GdlfC9P7izH5Gx3byb/DBj8bBSK07Q6qqQFQrPZWrFbeZBhoo+t'
-    '/Aih5HaGnFMUe+WL4+3vHISrtxc3NlZuJOZy7gU58kQWc1CrNbi3T63uDq+o1Jl4ysd5Z5fcOrD6hL80jokSzQIxVVrupBkjD1CjBKqeUkYWyaFsEGhob1KHE9l/kBdxnj'
-    'IWdhxALob8/nXhBAhzuwwnahwqaFTAsSX7aAnCJhDorylupnabTWJqrRDSTthMhawnYKQ0k9oAQ8ikIeRnCFURyLbw5UGKrAh+EFo3BEB9gwHcKSMOo6EViDYrXXopzS5h'
-    'jWpClI94FFAkBthzqgAy4mpjROoihJgJAmUZLmqWCFBY77EABzSxO0y75GXVUqHms6NKW9gwhSVhqHKTiO6zEwHOrxggJHphlcjTzL6nmW5/W8nqVimqD7ColB4EMuffAk'
-    '1xb+IA2idFkdD/bS7D+pnMa2',
-    'eNo9lGlvG1UUhn8AH9Ikje2xx2N7NnvGs6+2Z/c4XtOYRrGylDaoxUkVFBE1qAK1aVMCTVsgKFEITShCFaJCIOAT/49zx4QjXcvSeO7j95z3PdwsIadSWDaH5wmigKpYLJ'
-    'agSJKiaZphy+VyheN4vloVRElWFFVVNTiKIkuiKFR5nucq6CeVMssyNEmS8C5cgW4iCBzPZbFUSsrPcvic7pFZnEgoCQIIFM1AsRNEFRVAgKKq+v8FNEUCFsAQDQ5XZtFr'
-    'DEWRiFdMcEQez1K+fj1PF5xWcUKZIEAEIkDxVzqgFEAYpmnZdq1WS45tWaahaZoigzQBqgrSKkgXm/Bo4CFtgCq2nAJtqTNpPKFQFIgACGJMmiUIUkVSZFUzzJpl1x3XcT'
-    '0v8AI/9MLAcxynYQNZNyRNViVFkESkjQMctDtRh7SBqlxqRrVkahZHUwEpbAV1ABgTJQJ/97uHD5R7J4G5u9/6KnLax5t+8/Dl5TfHH188/7L5eS9wl+6b26f7O8PLobh4'
-    '/uSxCPqFBIauqLAsTVOohfh1Wo75WYIkk6lzvCjLQjIRAbolV9d+qv21uPJzzb7/Reuf87Z/NG711m68u7ey+vfyqP3H0yA4O7E/ehu9W/o9NqM/o1iVUaErksly5f86iM'
-    '9UDK6cLqJ+oamLIhouFDKXpsurF92XwcqZ42zuD148f9052OoM+oPLje7otyefDn/4ZXHlzYl39/XNZ/2387X4171t3dA1XZMTiyRjQ15kaLowUxEKpcxcJnF3niiWkCtL'
-    'iSWAzS5cHByUh680fW2vc+g9/fbxh61Ot3d6q7P04+3bNz979Ghv44WzfrLoeucNwT5vdTl0MU0hyyVRIfI5sDeGpaYKEZ2fnk2lUuk0hmXxHI7jROIMGsZJDw7LD8feUd'
-    'PYWo2fuc7em1EYt1pfr8Y3zt4ffPBg/vtPolf+6EhTndMgjI/rtsCw9MTXCIHnsEwmnUrNzc28h+k0cW0OKNkcPMDzkCQSJZUBY3Dl+U1D2hr1x+P1Rnen57p3+kEUdXbX'
-    'woXd8cbaprc0724Nh9ue4u/cutMery/zbJlB7UhgRB4ilMUy6XT6+jRBUfjUNIZkoMheUcDiKKg8B4k0Fd2y6rVGHLkN1/MDsHfY9HzPdcDgrmWbqmVoaLhgsySzEBE68U'
-    'DxajWkr03lGbo4WiCIZHGgpUCjsILJwXiiIMq6aem6ZVuQmTAKvSAKwiAMm60oDEPfD1zPqdchuibsCVlGSwKMXeXhfzJJXEsTWfhgucRimN7IEiQMEJ6QJAOcqqhomiRp'
-    'kmrX65DURsPxm3EYtdtxM263YnAEfEZREIWgD6Q5DUTTVU0zDFVCXmMZCqkCEqjKZ+taJkdnK0YWjMYitYnZIE2aacuKaZieWYN1AL0KO935bmfY73b7/V6/PxgsdtudTg'
-    '++InGg0HXqZt2vmbBxRQg9y3JJG2lkwAKmVzDmXwwcL/0=')]
+BUTTON = ('center', 1080, 1297, 1480, 1342), (50, 6), 'RGB'
 COUNTER = ('center', 1235, 1365, 1345, 1400), (44, 14)
 OPEN = 'Храм ещё открыт. Закрой его кнопкой внизу, и я посчитаю следующий ход.'
 
 
-def piece(rect, box, size):
+def piece(rect, box, size, mode='L'):
     """То же, что part, но прямо с экрана: снимаем только нужное место."""
     side, x0, y0, x1, y1 = box
     w, k = rect[2] - rect[0], (rect[3] - rect[1]) / 1440
     zero = rect[0] + {'center': w / 2 - 1280 * k, 'left': 0, 'right': w - 2560 * k}[side]
-    return grab(*(round(v) for v in (zero + x0 * k, rect[1] + y0 * k, zero + x1 * k, rect[1] + y1 * k))).convert('L').resize(size)
+    return grab(*(round(v) for v in (zero + x0 * k, rect[1] + y0 * k, zero + x1 * k, rect[1] + y1 * k))).convert(mode).resize(size)
 
 
 def is_building(button):
-    """Надпись знаем только английскую. Пока ни разу её не видели (игра на другом языке), судить не берёмся."""
-    if max(similar(button, b) for b in BUILDING) > .8:
-        if not CFG['buttons']:
-            save(buttons=True)
-        return True
-    return not CFG['buttons']
+    """Закрывает храм красная кнопка, остальные серые или оранжевые. По цвету узнаём на любом языке игры."""
+    r, g, _ = ImageStat.Stat(button).mean
+    return not (r > 40 and g < r * .46)
 
 
 def apart(a, b):
@@ -1250,6 +1253,15 @@ def make_job():
 JOB = make_job()
 
 
+TRAY = None
+
+
+def notify(text):
+    """Сообщение у часов, когда игра не впереди."""
+    if TRAY:
+        win32gui.Shell_NotifyIcon(1, (*TRAY, tr(text), 10, tr('Храм PoE2')))
+
+
 def tray():
     """Значок у часов: настройки и выход."""
     def message(h, msg, w, l):
@@ -1273,6 +1285,8 @@ def tray():
     picture = win32gui.LoadImage(0, str(CODE / 'icon.ico'), 1, size, size, 0x10)
     icon = (h, 0, 1 | 2 | 4, 0x0401, picture, tr('Храм PoE2'))
     win32gui.Shell_NotifyIcon(0, icon)
+    global TRAY
+    TRAY = (h, 0, 0x10, 0x0401, picture, tr('Храм PoE2'))
     k = CFG['keys']
     win32gui.Shell_NotifyIcon(1, (h, 0, 0x10, 0x0401, picture, tr('Храм PoE2'),
                                   tr(f"В игре открой консоль храма и нажми {k['scan']}. Настройки: {k['settings']}."), 10, tr('Храм запущен')))
