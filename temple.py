@@ -21,7 +21,7 @@ import lang
 import look
 from lang import tr
 
-VERSION = '1.2.7'
+VERSION = '1.3.0'
 
 CODE = Path(__file__).resolve().parent  # файлы программы; в exe это временная папка
 HERE = CODE                             # настройки, сохранённый сайт и прогресс
@@ -328,7 +328,8 @@ def listen(action):
 
 
 # ---------- окна поверх игры ----------
-MODES = [('farm', 'Строим храм', 'assets/IconVault.webp'), ('smithies', 'Кузницы', 'assets/IconSmithy.webp'), ('rush', 'Атзири', 'assets/IconAtziri.webp')]
+MODES = [('farm', 'Строим храм', 'assets/IconVault.webp'), ('smithies', 'Кузницы', 'assets/IconSmithy.webp'), ('rush', 'Атзири', 'assets/IconAtziri.webp'),
+         ('clean', 'Очистка под змею', 'assets/IconArchitect.webp')]
 
 WNDPROC = ctypes.WINFUNCTYPE(ctypes.c_ssize_t, wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM)
 user32.SetWindowPos.argtypes = [wintypes.HWND, wintypes.HWND, ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_int, wintypes.UINT]
@@ -566,6 +567,8 @@ class Overlay:
             if not self.mode_due:
                 send(name)
             return
+        if name == 'goal' and self.plan.get('mode') == 'clean':
+            return
         if name == 'goal':
             name = 'view:plan' if self.plan.get('view') == 'goal' else 'view:goal'
         if name == 'scan':
@@ -632,6 +635,10 @@ class Overlay:
                 if (data.get('message') or '').startswith('Карт больше нет'):  # всё уже поставлено, старые метки не нужны
                     self.all_set, self.placed = True, [m['i'] for m in data.get('marks', []) if not m.get('up')]
                 self.on_screen = bool(self.references) and data.get('level') != 'error'
+        if data.get('cleaned') and data.get('done') and CFG['mode'] == 'clean':  # место есть, дальше строим
+            save(mode='farm')
+            send('farm')
+            return self.say('Место под змею готово, дальше строим её.', 'info', 12)
         now = data.get('mode')
         if self.mode_due and now and not data.get('edit') and not data.get('pick'):
             self.mode_due = False
@@ -903,10 +910,10 @@ class Overlay:
             return self.board.hide()
         p, edit = self.plan, self.plan.get('edit')
         if edit:  # показываем, о какой клетке вопрос
-            p = {**p, 'route': [], 'medals': [], 'view': 'plan', 'marks': [{'i': edit['i'], 'ask': True, 'name': tr('Что здесь?')}] if edit['key'] == 'board' else []}
+            p = {**p, 'route': [], 'medals': [], 'clear': [], 'view': 'plan', 'marks': [{'i': edit['i'], 'ask': True, 'name': tr('Что здесь?')}] if edit['key'] == 'board' else []}
         if self.placed and p.get('view') != 'goal':  # поставленное больше не загораживаем
             p = {**p, 'marks': [m for m in p.get('marks', []) if m['i'] not in self.placed]}
-        key = json.dumps([p.get('geometry'), p.get('marks'), p.get('medals'), p.get('route'), p.get('view'), lang.language, rect])
+        key = json.dumps([p.get('geometry'), p.get('marks'), p.get('medals'), p.get('route'), p.get('view'), p.get('clear'), lang.language, rect])
         if key != self.board_key or not self.board.shown:
             self.board_key = key
             drawn = look.draw_board(p, rect[2] - rect[0], self.icons, shot['image'])
@@ -951,7 +958,7 @@ class Overlay:
         elif p.get('guided'):
             s.text(tr('Забег идёт. Вернёшься, открой храм.' if CFG['auto'] else f"Забег идёт. Вернёшься, открой храм и нажми {CFG['keys']['scan']}."), look.DIM)
         elif self.ready():
-            s.text(tr('Комнаты стоят. Осталось нажать медальоны и Run Temple.' if p.get('medals') else 'Всё стоит, жми Run Temple.'), look.GREEN, 17, True)
+            s.text(tr('Дорога стоит. Зажми Ctrl и жми Run Temple.' if p.get('mode') == 'clean' else 'Комнаты стоят. Осталось нажать медальоны и Run Temple.' if p.get('medals') else 'Всё стоит, жми Run Temple.'), look.GREEN, 17, True)
         if fixing:
             (self.edit_sheet if p.get('edit') else self.pick_sheet)(s, icon)
             return self.panel.sheet(s)
@@ -978,7 +985,7 @@ class Overlay:
         steps = [(tr(p[k]), c, st, None) for k, c, st in (('primary', 'done', 'main'), ('alt', 'alt', '')) if p.get(k)]
         if steps:
             s.buttons(steps)
-        if p.get('view'):
+        if p.get('view') and p.get('mode') != 'clean':
             s.buttons([(tr('Этот ход'), 'view:plan', 'on' if p['view'] == 'plan' else '', None),
                        (tr('Что дальше'), 'view:goal', 'on' if p['view'] == 'goal' else '', None)])
         last = ([(tr('Отмена'), 'undo', '', None)] if p.get('undo') else []) + \
@@ -1010,7 +1017,10 @@ class Overlay:
         if self.tab == 'general':
             now = CFG['mode'] or self.plan.get('mode')
             s.text(tr('Режим'), look.DIM, 14)
-            s.buttons([(tr(t), k, 'on' if now == k else '', icon(i, 24)) for k, t, i in MODES], 38)
+            s.buttons([(tr(t), k, 'on' if now == k else '', icon(i, 24)) for k, t, i in MODES[:3]], 38)
+            s.buttons([(tr(t), k, 'on' if now == k else '', icon(i, 24)) for k, t, i in MODES[3:]], 38)
+            if now == 'clean':
+                s.text(tr('Новых комнат не ставим, пока старые не освободят место. Потом сам переключится на «Строим храм».'), look.DIM, 13)
             if CFG['mode'] and self.mode_due:
                 s.text(tr('Новый режим сработает со следующего снимка храма.'), look.DIM, 13)
             s.text(tr('Язык'), look.DIM, 14)

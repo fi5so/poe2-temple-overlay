@@ -126,8 +126,8 @@ def draw_board(plan, width, icons, shot):
     """Возвращает (картинка, x, y) в пикселях окна игры или None."""
     g = plan.get('geometry')
     marks, route = plan.get('marks', []), plan.get('route', [])
-    medals = plan.get('medals', [])
-    if not g or not (marks or route or medals):
+    medals, clear = plan.get('medals', []), plan.get('clear') or []
+    if not g or not (marks or route or medals or clear):
         return None
     gx, gy, dx, dy = (g[k] * width for k in ('x', 'y', 'dx', 'dy'))
     x0, y0 = int(gx - 9.6 * dx), max(0, int(gy - 1.9 * dy))
@@ -191,6 +191,15 @@ def draw_board(plan, width, icons, shot):
         x = spot(m['i'])[0]
         if title and not future and not m.get('mask'):
             label(x, y + dy * .98 * S, title, color)
+    for m in clear:  # очистка: крест на лишних комнатах, рамка на хранилищах, которые пора забрать
+        x, y = spot(m['i'])
+        color = GOLD if m['loot'] else '#e0573f'
+        outline(rhomb(x, y, .88), color, 7)
+        if m['loot']:
+            label(x, y + dy * .98 * S, tr('Забери'), color)
+        else:
+            for sign in (1, -1):
+                d.line([x - dx * .42 * S, y - dy * .42 * S * sign, x + dx * .42 * S, y + dy * .42 * S * sign], fill=color, width=9)
     placed = {m['i']: m for m in marks}
     for m in medals:  # медальон на клетку: значок на правой верхней грани, номер хода остаётся слева
         mark, lock = placed.get(m['i']), m['kind'] == 'lock'
