@@ -2,7 +2,7 @@
 
 Программа только смотрит на экран. В игру она ничего не нажимает и память не читает.
 """
-import atexit, ctypes, hashlib, io, json, mimetypes, os, queue, re, subprocess, sys, threading, time
+import atexit, ctypes, hashlib, io, json, mimetypes, os, queue, re, struct, subprocess, sys, threading, time
 import urllib.error, urllib.request, webbrowser
 from ctypes import wintypes
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -12,15 +12,16 @@ user32 = ctypes.windll.user32
 user32.SetProcessDpiAwarenessContext(ctypes.c_void_p(-4))
 
 import tkinter as tk
+import win32api
 import win32gui
 import win32job
-from PIL import ImageGrab, ImageStat
+from PIL import Image, ImageChops, ImageStat
 
 import lang
 import look
 from lang import tr
 
-VERSION = '1.1.1'
+VERSION = '1.2.0'
 
 CODE = Path(__file__).resolve().parent  # файлы программы; в exe это временная папка
 HERE = CODE                             # настройки, сохранённый сайт и прогресс
@@ -43,7 +44,7 @@ ORIGIN = f'http://127.0.0.1:{PORT}'
 
 def save(**changes):
     CFG.update(changes)
-    keep = ('keys', 'language', 'mode', 'list', 'size', 'updates', 'panel')
+    keep = ('keys', 'language', 'mode', 'list', 'auto', 'size', 'updates', 'panel')
     MINE.write_text(json.dumps({k: CFG[k] for k in keep}, ensure_ascii=False, indent=2), encoding='utf-8')
 
 
@@ -68,12 +69,32 @@ def game_rect(h):
     return x, y, x + w, y + hgt
 
 
+def grab(left, top, right, bottom):
+    """Кусок экрана. Быстрее ImageGrab, который каждый раз снимает все мониторы целиком."""
+    w, h = right - left, bottom - top
+    screen = win32gui.GetDC(0)
+    dc = win32gui.CreateCompatibleDC(screen)
+    bitmap = win32gui.CreateCompatibleBitmap(screen, w, h)
+    old = win32gui.SelectObject(dc, bitmap)
+    try:
+        win32gui.BitBlt(dc, 0, 0, w, h, screen, left, top, 0x00CC0020)
+        win32gui.SelectObject(dc, old)
+        head = struct.pack('<LllHHLLllLL', 40, w, -h, 1, 32, 0, 0, 0, 0, 0, 0)
+        data = ctypes.create_string_buffer(w * h * 4)
+        ctypes.windll.gdi32.GetDIBits(ctypes.c_void_p(dc), ctypes.c_void_p(int(bitmap)), 0, h, data, head, 0)
+    finally:
+        win32gui.DeleteObject(bitmap)
+        win32gui.DeleteDC(dc)
+        win32gui.ReleaseDC(0, screen)
+    return Image.frombuffer('RGB', (w, h), data, 'raw', 'BGRX', 0, 1)
+
+
 def take_shot():
     h = game()
     if not h:
         return 'Окно игры не найдено или свёрнуто.'
     rect = game_rect(h)
-    image = ImageGrab.grab(rect, all_screens=True).convert('RGB')
+    image = grab(*rect)
     if max(ImageStat.Stat(image).mean) < 2:
         return 'Снимок чёрный. Включи в игре оконный режим без рамки.'
     out = io.BytesIO()
@@ -421,11 +442,13 @@ class Overlay:
         self.on_screen = False      # прочитанный храм сейчас открыт
         self.hidden = False         # план спрятали клавишей или крестиком
         self.references, self.lost = [], None
-        self.waiting = self.fresh = False
+        self.waiting = self.fresh = self.covered = False
         self.mode_due = True        # сверить режим сайта с выбранным, как только сайт это позволит
         self.target = None          # клетка под мышью в режиме правки
         self.browser, self.browser_at, self.seen_game = None, 0, None
         self.board_key = self.picker_key = None
+        self.console, self.before, self.base, self.scanned, self.tries = False, None, None, 0, 0  # авторежим
+        self.placed = []            # клетки плана, где комната уже стоит
         self.opened, self.tab, self.setup_spot, self.note, self.update = None, 'general', None, None, None
         w = self.picker.win
         w.bind('<Motion>', lambda e: self.set_target(self.nearest(e)))
@@ -471,7 +494,7 @@ class Overlay:
                 break
             dirty = True
             {'key': self.key, 'toast': self.say, 'report': self.report, 'quit': self.root.quit, 'bind': self.bind,
-             'refresh': lambda: None, 'update': self.updated}[kind](*data)
+             'refresh': lambda: None, 'update': self.updated, 'look': self.look}[kind](*data)
         if self.toast and time.time() > self.toast[2]:
             self.toast, dirty = None, True
         if dirty:
@@ -513,7 +536,7 @@ class Overlay:
                 self.root.update()
                 time.sleep(0.08)
             error = take_shot()
-            self.references = []
+            self.references, self.placed, self.base, self.scanned = [], [], None, time.time()
             if error:
                 return self.say(error, 'error')
             self.waiting = not clients  # снимок уже есть, прочитаем его, как только расчёт запустится
@@ -533,6 +556,7 @@ class Overlay:
             return send('scan')
         if data.get('done'):
             self.say(data.get('message', ''), data.get('level', 'info'))
+            self.covered = (data.get('message') or '').startswith('Подсказка')
             if self.fresh:  # ответ на снимок: показываем план, пока этот храм на экране
                 self.fresh, self.mode_due = False, True
                 self.remember()
@@ -554,6 +578,9 @@ class Overlay:
             save(language=value)
         elif what == 'list':
             save(list=not CFG['list'])
+        elif what == 'auto':
+            save(auto=not CFG['auto'])
+            self.console, self.before, self.placed, self.tries = False, None, [], 0
         elif what == 'size':
             save(size=int(value))
         elif what == 'panel':
@@ -603,6 +630,72 @@ class Overlay:
     def updated(self, *result):
         self.update = result
 
+    # ---------- авторежим ----------
+    def look(self, image, cursor):
+        """Сами решаем, когда читать храм: консоль открыли, пришла новая рука, поставили не то, выбрали награду."""
+        p = self.plan
+        if not CFG['auto'] or not all(getattr(g, 'secret', True) for g in (self.board, self.panel, self.picker, self.setup)):
+            return  # на старой Windows наши метки попали бы в снимок
+        if image is None:
+            self.console, self.before, self.tries = False, None, 0
+            return
+        if self.opened or self.waiting or self.fresh or p.get('loading') or p.get('edit') or p.get('pick'):
+            self.before = None
+            return
+        now = [part(image, ('left', 290, 440, 470, 1170), (32, 64)), part(image, ('center', 1235, 1365, 1345, 1400), (44, 14))]
+        g = p.get('geometry')
+        now += cells(image, g) if g else [part(image, ('center', 560, 80, 2010, 1230), (64, 64))]
+        calm = self.before and len(self.before) == len(now) and all(apart(a, b) < 1 for a, b in zip(now, self.before))
+        self.before = now
+        if not calm:
+            return  # что-то ещё движется: анимация, карта в руке, подсказка
+        first, self.console = not self.console, True
+        if first and not self.on_screen:
+            return self.auto_scan()
+        if not self.on_screen:  # прошлый снимок не удался: ещё пара попыток, дальше ждём игрока
+            if self.tries < 3 and time.time() - self.scanned > 2:
+                self.auto_scan()
+            return
+        if not g or not shot['image'] or shot['image'].size != image.size:
+            return
+        if self.base is None:
+            old = shot['image']
+            self.base = [part(old, ('left', 290, 440, 470, 1170), (32, 64)), part(old, ('center', 1235, 1365, 1345, 1400), (44, 14))] + cells(old, g)
+        hand, count = apart(now[0], self.base[0]) > 2, apart(now[1], self.base[1]) > .6
+        if count:
+            return self.auto_scan()  # ход сыгран или пропущен: счётчик внизу другой
+        w = image.size[0]
+        left, top, *_ = game_rect(in_front() or game())
+        u, v = ((cursor[0] - left) / w - g['x']) / g['dx'], ((cursor[1] - top) / w - g['y']) / g['dy']
+        if self.covered:  # подсказка игры закрывала клетки: ждём, пока курсор уйдёт с храма
+            if not (abs(u) <= 9.5 and -1.5 <= v <= 17.5) and any(apart(a, b) > 6 for a, b in zip(now[2:], self.base[2:])):
+                self.auto_scan()
+            return
+        empty = [i for i in range(81) if ImageStat.Stat(self.base[i + 2]).stddev[0] < 5]
+        changed = {i for i in empty if apart(now[i + 2], self.base[i + 2]) > 6}
+        if p.get('rewards'):
+            if (hand or changed) and time.time() - self.scanned > 2:
+                self.auto_scan()
+            return
+        if p.get('primary') and hand and not changed:
+            return self.auto_scan()  # карты перекрутили
+        wanted = {m['i'] for m in p.get('marks', []) if not m.get('up')} if p.get('view') != 'goal' else set(self.placed)
+        extra = changed - wanted
+        if len(extra) > 3:
+            return  # игра подсветила клетки или их закрыла подсказка
+        if extra and hand and p.get('view') != 'goal':
+            return self.auto_scan()  # поставили не туда: пересчитаем остаток
+        self.placed = sorted(changed & wanted)
+
+    def auto_scan(self):
+        self.tries += 1
+        self.key('scan')
+
+    def ready(self):
+        """Все комнаты этого хода стоят."""
+        rooms = [m['i'] for m in self.plan.get('marks', []) if not m.get('up')]
+        return bool(CFG['auto'] and rooms and self.plan.get('view') != 'goal' and not self.plan.get('rewards') and set(rooms) <= set(self.placed))
+
     # ---------- открыт ли храм: сравниваем кусочки экрана со снимком ----------
     def remember(self):
         self.references, self.lost = [], None
@@ -623,7 +716,7 @@ class Overlay:
         """Подсказка игры может закрыть один кусочек, поэтому хватает любого совпавшего."""
         x, y, *_ = game_rect(h)
         for box, ref in self.references:
-            now = small(ImageGrab.grab((x + box[0], y + box[1], x + box[2], y + box[3]), all_screens=True))
+            now = small(grab(x + box[0], y + box[1], x + box[2], y + box[3]))
             if similar(now, ref) > 0.75:
                 return True
         return False
@@ -664,7 +757,7 @@ class Overlay:
         self.draw_picker(rect if temple and self.plan.get('pick') else None)
         self.draw_board(rect if temple and not self.plan.get('pick') else None)
         p = self.plan
-        needed = CFG['list'] or p.get('edit') or p.get('pick') or p.get('primary') or p.get('alt') or p.get('rewards')
+        needed = CFG['list'] or p.get('edit') or p.get('pick') or p.get('primary') or p.get('alt') or p.get('rewards') or self.ready()
         self.draw_panel(rect if (temple and needed) or (h and self.toast and not self.opened) else None, temple)
         self.draw_setup(rect)
 
@@ -684,6 +777,8 @@ class Overlay:
         p, edit = self.plan, self.plan.get('edit')
         if edit:  # показываем, о какой клетке вопрос
             p = {**p, 'route': [], 'medals': [], 'view': 'plan', 'marks': [{'i': edit['i'], 'ask': True, 'name': tr('Что здесь?')}] if edit['key'] == 'board' else []}
+        if self.placed and p.get('view') != 'goal':  # поставленное больше не загораживаем
+            p = {**p, 'marks': [m for m in p.get('marks', []) if m['i'] not in self.placed]}
         key = json.dumps([p.get('geometry'), p.get('marks'), p.get('medals'), p.get('route'), p.get('view'), lang.language, rect])
         if key != self.board_key or not self.board.shown:
             self.board_key = key
@@ -700,7 +795,7 @@ class Overlay:
         x = rect[0] + max(0, min(CFG['panel'][0], rect[2] - rect[0] - 150))
         y = rect[1] + max(0, min(CFG['panel'][1], rect[3] - rect[1] - 60))
         p = {k: v for k, v in self.plan.items() if k not in ('geometry', 'route', 'message', 'level', 'done')} if temple else None
-        key = json.dumps([p, self.toast and self.toast[:2], self.panel.hover, self.target, CFG['keys'], CFG['size'], lang.language, rect, x, y])
+        key = json.dumps([p, self.toast and self.toast[:2], self.panel.hover, self.target, CFG['keys'], CFG['size'], self.placed, CFG['auto'], lang.language, rect, x, y])
         if key == self.panel.key and self.panel.shown:
             return
         self.panel.key = key
@@ -727,7 +822,9 @@ class Overlay:
         elif p.get('loading'):
             s.text(tr('Считаю ход…'), look.DIM)
         elif p.get('guided'):
-            s.text(tr(f"Забег идёт. Вернёшься, открой храм и нажми {CFG['keys']['scan']}."), look.DIM)
+            s.text(tr('Забег идёт. Вернёшься, открой храм.' if CFG['auto'] else f"Забег идёт. Вернёшься, открой храм и нажми {CFG['keys']['scan']}."), look.DIM)
+        elif self.ready():
+            s.text(tr('Комнаты стоят. Осталось нажать медальоны и Run Temple.' if p.get('medals') else 'Всё стоит, жми Run Temple.'), look.GREEN, 17, True)
         if fixing:
             (self.edit_sheet if p.get('edit') else self.pick_sheet)(s, icon)
             return self.panel.sheet(s)
@@ -736,8 +833,9 @@ class Overlay:
             label = m.get('name') or tr('Улучшить комнату')
             if m.get('hint'):
                 label += ' · ' + tr(m['hint'])
-            s.text(label, '#fff3d6', 16, True, icon=self.icons.mark(m, s.px(36), shot['image']), right=m.get('at', ''),
-                   number=m.get('n', '▲'), command=f"pick:{m['pick']}" if m.get('pick') is not None else None)
+            stands = m.get('i') in self.placed and p.get('view') != 'goal'
+            s.text(label, look.DIM if stands else '#fff3d6', 16, True, icon=self.icons.mark(m, s.px(36), shot['image']), right=m.get('at', ''),
+                   number='✓' if stands else m.get('n', '▲'), command=f"pick:{m['pick']}" if m.get('pick') is not None else None)
         if len(marks) > 8:
             s.text(tr(f'и ещё {len(marks) - 8}: номера на храме'), look.DIM, 14)
         if p.get('optional'):
@@ -792,6 +890,8 @@ class Overlay:
             s.buttons([(t, f'set:lang:{k}', 'on' if lang.language == k else '', None) for k, t in (('ru', 'Русский'), ('en', 'English'))])
             s.text(tr('Размер панели'), look.DIM, 14)
             s.buttons([(f'{n}%', f'set:size:{n}', 'on' if CFG['size'] == n else '', None) for n in (85, 100, 115, 130)])
+            s.row(tr('Авторежим (тест)'), tr('Да' if CFG['auto'] else 'Нет'), 'set:auto', on=CFG['auto'])
+            s.text(tr('Сам читает храм, когда открыта консоль, и говорит, когда жать Run Temple.'), look.DIM, 13)
             s.row(tr('Список ходов рядом с храмом'), tr('Да' if CFG['list'] else 'Нет'), 'set:list', on=CFG['list'])
             s.line()
             s.buttons([(tr('Вернуть панель на место'), 'set:panel', '', None), (tr('Выйти из программы'), 'set:quit', '', None)])
@@ -872,6 +972,64 @@ def similar(a, b):
     a, b = [v - ma for v in a], [v - mb for v in b]
     size = (sum(v * v for v in a) * sum(v * v for v in b)) ** .5
     return sum(p * q for p, q in zip(a, b)) / size if size else 0
+
+
+# ---------- авторежим: что видно на экране ----------
+# Края таблички «Temple Console», уменьшенные до 24 x 10 точек. Надписи в них нет, поэтому язык игры не важен.
+FRAME = [Image.frombytes('L', (24, 10), bytes.fromhex(h)) for h in (
+    '13110f1f2b35252a363e2f1412151623201e1d2426211e1d170e1914222c191e242422180d14191a1c1c1f1d1d2228210a0c15141a1d22202226201a'
+    '10091010090f0e0c0c2724250b0c0d0c0c1e473913231e2e37302f3a2d192020111639310b0c0e101a225c411933292b3b3a314d3b201f3027263c33'
+    '0b0c0d0f1b1c5439142b28292f2b2f3c33262125241c25350b0b0c0c1a1d2d2815252b2127191b39271313100b0e201a0b0b0e232a2e242939352725'
+    '1a08122b1c11141412141e2e0c0b0e1d25221f242f281d1e101614262d1f362531323b340c0c0d151819181d1f2018160a0a0d1919161e181a1c1c1a',
+    '0f1d2125241d1e20221715121740584f3d364d3d2c131213202b221d1d1f1c1c1a19140e2031343024223d301b1f0d15252e320a0c0f100a10100813'
+    '232827202b2d201b141407033739161a2321182d3b2f2f3f3722202a442b2c0b060605053a43263b361f213b4e313a3d2d29322d32482c1f0b080606'
+    '3f251b27252126333c2f2b2f29282b1b3860291c0b08070720280f0a11131327391b1927222b2516222d2419090707082e2416111313101c2b12081a'
+    '2527353a28202f2a220b0609353b323124361f2d271315101d1d272e241f21251d0c0609191b1b19171e1719170a090a161820201d181919150a0707')]
+
+
+def part(image, box, size, left=0, top=0):
+    """Место на экране в координатах 2560x1440: интерфейс игры растёт с высотой, x считаем от center, left или right."""
+    side, x0, y0, x1, y1 = box
+    w, h = image.size
+    k = h / 1440
+    zero = {'center': w / 2 - 1280 * k, 'left': 0, 'right': w - 2560 * k}[side]
+    return image.crop(tuple(round(v) for v in (zero + x0 * k, y0 * k, zero + x1 * k, y1 * k))).convert('L').resize(size)
+
+
+def is_console(image):
+    """Верх окна игры с рамкой консоли? У открытой консоли совпадение около 1, у остальных экранов ниже 0.4."""
+    boxes = (('center', 870, 2, 1110, 78), ('center', 1450, 2, 1690, 78))
+    return max(similar(part(image, b, (24, 10)), f) for b, f in zip(boxes, FRAME)) > .85
+
+
+def apart(a, b):
+    return ImageStat.Stat(ImageChops.difference(a, b)).mean[0]
+
+
+def cells(image, g):
+    """81 клетка храма маленькими картинками."""
+    w, r, gray, out = image.size[0], g['dx'] * image.size[0] * .3, image.convert('L'), []
+    for i in range(81):
+        x, y = (g['x'] + (i % 9 - i // 9) * g['dx']) * w, (g['y'] + (i % 9 + i // 9) * g['dy']) * w
+        out.append(gray.crop(tuple(int(v) for v in (x - r, y - r, x + r, y + r))).resize((16, 16)))
+    return out
+
+
+def eyes():
+    """Дважды в секунду смотрим, открыта ли консоль. Весь экран снимаем, только если она открыта."""
+    while True:
+        time.sleep(.45)
+        try:
+            h = in_front() if CFG['auto'] else None
+            if h:
+                rect = game_rect(h)
+                # рамка вся в верхних 78 точках, остальное окно пока не снимаем
+                strip = Image.new('RGB', (rect[2] - rect[0], rect[3] - rect[1]))
+                top = grab(rect[0], rect[1], rect[2], rect[1] + round((rect[3] - rect[1]) * 80 / 1440))
+                strip.paste(top, (0, 0))
+                ui.put(('look', grab(*rect) if is_console(strip) else None, win32api.GetCursorPos()))
+        except (OSError, win32gui.error, ValueError):
+            pass
 
 
 # ---------- запуск ----------
@@ -966,6 +1124,7 @@ def main():
     app = Overlay()
     app.browser, app.browser_at = open_site(), time.time()
     threading.Thread(target=tray, daemon=True).start()
+    threading.Thread(target=eyes, daemon=True).start()
     if CFG['updates']:
         threading.Thread(target=check_update, daemon=True).start()
     app.root.mainloop()

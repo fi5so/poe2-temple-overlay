@@ -3,6 +3,7 @@
   "language": "",
   "mode": "",
   "list": true,
+  "auto": false,
   "size": 100,
   "updates": true,
   "panel": [490, 40],

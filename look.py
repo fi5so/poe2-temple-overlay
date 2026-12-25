@@ -200,7 +200,7 @@ def draw_board(plan, width, icons, shot):
         color, r = BLUE if lock else GREEN, dx * .33 * S
         if not mark:  # комната уже стоит: обводим её саму
             outline(rhomb(x, y, .88), color, 7)
-            label(x, y + dy * .98 * S, tr('Защитить'), color)
+            label(x, y + dy * .98 * S, tr('Защитить' if lock else 'Улучшить'), color)
         medal(d, x + dx * .5 * S, y - dy * .5 * S, r, lock, color)
     return im.resize((W, H), Image.LANCZOS), x0, y0
 
@@ -287,8 +287,11 @@ class Sheet:
             self.hits.append(((self.pad, top, self.w - self.pad, top + h), command))
         if number is not None or plus is not None:
             cx, r = self.pad + k(15), k(11)
-            self.d.ellipse([cx - r, mid - r, cx + r, mid + r], fill=GOLD if plus is None else None, outline=GOLD, width=k(1.5))
-            self.d.text((cx, mid), str(number) if plus is None else plus, font=font(k(14), True), fill='#1b1305' if plus is None else GOLD, anchor='mm')
+            done = number == '✓'  # такой буквы в шрифте нет, рисуем сами
+            self.d.ellipse([cx - r, mid - r, cx + r, mid + r], fill=GREEN if done else GOLD if plus is None else None, outline=GREEN if done else GOLD, width=k(1.5))
+            if done:
+                self.d.line([cx - r * .45, mid + r * .05, cx - r * .1, mid + r * .4, cx + r * .5, mid - r * .35], fill='#14230c', width=k(2.5), joint='curve')
+            self.d.text((cx, mid), '' if done else str(number) if plus is None else plus, font=font(k(14), True), fill='#1b1305' if plus is None else GOLD, anchor='mm')
         if icon:
             paste(self.im, icon, x - k(24), mid)
         for n, line in enumerate(lines):
