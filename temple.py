@@ -40,6 +40,8 @@ except (OSError, ValueError):
 lang.language = CFG['language'] or lang.system()
 DEFAULT_KEYS = json.loads((CODE / 'config.json').read_text(encoding='utf-8'))['keys']
 PORT = CFG['port']
+SITE = CODE / 'site'      # есть только в версии для Microsoft Store: сайт внутри, программа ничего не скачивает
+STORE = SITE.exists()
 ORIGIN = f'http://127.0.0.1:{PORT}'
 
 
@@ -119,11 +121,13 @@ FIXES = [(b"    const medal = ids.get(name)\n    if (medal === 'add' ||",
 
 
 def fetch(path):
-    """Файл сайта: свежий из сети, при обрыве связи берётся сохранённая копия."""
+    """Файл сайта: свежий из сети, при обрыве связи берётся сохранённая копия. В версии для магазина всегда свой."""
     if path in memory:
         return memory[path]
-    saved = CACHE / hashlib.sha1(path.encode()).hexdigest()
+    saved = SITE / (path or 'index.html') if STORE else CACHE / hashlib.sha1(path.encode()).hexdigest()
     try:
+        if STORE:
+            raise OSError
         with urllib.request.urlopen(CFG['site'] + path, timeout=15) as r:
             body = r.read()
         saved.write_bytes(body)
@@ -1140,8 +1144,11 @@ class Overlay:
             if self.update:
                 s.text(tr(self.update[0]), look.COLORS[self.update[1]], bold=True)
             new = self.update and self.update[2]
-            s.buttons([(tr('Открыть страницу загрузки'), 'set:open:new', 'main', None)] if new else [(tr('Проверить обновления'), 'set:check', 'main', None)])
-            s.check(tr('Проверять при запуске'), 'set:updates', CFG['updates'])
+            if STORE:
+                s.text(tr('Обновления ставит Microsoft Store.'), look.DIM, 14)
+            else:
+                s.buttons([(tr('Открыть страницу загрузки'), 'set:open:new', 'main', None)] if new else [(tr('Проверить обновления'), 'set:check', 'main', None)])
+                s.check(tr('Проверять при запуске'), 'set:updates', CFG['updates'])
             s.line()
             s.text(tr('Ходы считает Temple Solver, автор HonorCodes.'), size=14)
             s.text(tr('Лицензия MPL-2.0. Проект не связан с Grinding Gear Games.'), look.DIM, 13)
@@ -1422,7 +1429,7 @@ def main():
     app.browser, app.browser_at = open_site(), time.time()
     threading.Thread(target=tray, daemon=True).start()
     threading.Thread(target=eyes, daemon=True).start()
-    if CFG['updates']:
+    if CFG['updates'] and not STORE:
         threading.Thread(target=check_update, daemon=True).start()
     threading.Thread(target=warm, daemon=True).start()
     app.root.mainloop()

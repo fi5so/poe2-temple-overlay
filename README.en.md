@@ -91,7 +91,7 @@ Tested on the English game client at 2560×1440. Recognition may fail at other r
 ## Safety and privacy
 
 - The overlay only looks at the screen: it presses nothing in the game and does not read its memory. This is an unofficial tool, so decide for yourself whether to use it.
-- Screenshots are never sent anywhere. The program goes online for the solver code on the Temple Solver site and for the latest version number on GitHub. You can turn the version check off.
+- Screenshots are never sent anywhere. The program goes online for the solver code on the Temple Solver site and for the latest version number on GitHub. You can turn the version check off. More: [privacy policy](PRIVACY.md).
 - GitHub builds the exe straight from this code: [builds](https://github.com/fi5so/poe2-temple-overlay/actions).
 
 ## For developers
@@ -108,6 +108,8 @@ The planning and recognition are done by the code of [Temple Solver](https://git
 | `medallions.py` | which medallions to take |
 | `lang.py` | texts in both languages |
 | `config.json` | default settings |
+
+Microsoft Store package: run `python store\pack.py` from the `build\env` environment, the name and publisher are in `store/identity.json`. The solver is included, so that version downloads nothing.
 
 New version: change `VERSION` in `temple.py` and the text in `docs/release.md`, then push a `vX.Y.Z` tag. GitHub builds the exe and publishes the release.
 

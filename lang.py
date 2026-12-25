@@ -115,6 +115,7 @@ OWN = {
     'Royal Access не бери: безопасной клетки нет.': 'Do not take Royal Access: there is no safe tile.',
     'Обязательных наград нет, выбери по желанию.': 'No must-have rewards, pick what you like.',
     # настройки
+    'Обновления ставит Microsoft Store.': 'Microsoft Store installs the updates.',
     'Настройки': 'Settings', 'Общее': 'General', 'Клавиши': 'Hotkeys', 'О программе': 'About', 'Режим': 'Mode', 'Язык': 'Language',
     'Список ходов рядом с храмом': 'Move list next to the temple', 'Размер панели': 'Panel size',
     'Вернуть панель на место': 'Reset panel position', 'Новый режим сработает со следующего снимка храма.': 'The mode applies from the next temple scan.',
