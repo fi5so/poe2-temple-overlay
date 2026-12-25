@@ -3,6 +3,9 @@
 Texts for Partner Center. Screenshots: `store/shots`.
 
 - **Name:** Temple Builder Overlay
+- **Store ID:** 9N8NS6KQN0C7
+- **Age rating:** 3+ (IARC)
+- **Status:** version 1.4.0 submitted on 25 December 2026, in certification. Publishing is manual: press "Publish now" after approval.
 - **Category:** Utilities & tools
 - **Price:** Free
 - **Privacy policy:** https://github.com/fi5so/poe2-temple-overlay/blob/main/PRIVACY.md

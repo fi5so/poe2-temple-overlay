@@ -6,6 +6,8 @@ An in-game overlay for the Vaal temple in Path of Exile 2. Press a key: it takes
 
 **[Download TempleOverlay.exe](https://github.com/fi5so/poe2-temple-overlay/releases/latest/download/TempleOverlay.exe)** · [all versions](https://github.com/fi5so/poe2-temple-overlay/releases)
 
+**Microsoft Store:** submitted on 25 December 2026, waiting for Microsoft's review. A link will appear here once it is published.
+
 ![Turn plan](docs/plan.en.jpg)
 
 ## What it does
@@ -21,7 +23,7 @@ An in-game overlay for the Vaal temple in Path of Exile 2. Press a key: it takes
 
 You need Windows 10/11, Chrome or Edge, and an internet connection at least for the first start. Set the game to borderless windowed mode.
 
-1. Download and run `TempleOverlay.exe`, there is nothing to install. The file is not signed, so Windows may warn you: "More info" → "Run anyway". "Temple Builder Overlay" appears at the top of the screen for a few seconds, and a chest icon near the clock.
+1. Download and run `TempleOverlay.exe`, there is nothing to install. The file is not signed, so Windows may warn you: "More info" → "Run anyway". A small sign appears at the top of the screen for a few seconds, and a chest icon near the clock.
 2. In the game, open the temple console, move the cursor off the temple and press **F7**.
 3. Place the rooms by number, use the marked medallions and run the temple.
 4. After the run, close the temple with the red button at the bottom of the console. When you get new cards, press **F7** again.
