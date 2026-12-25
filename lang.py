@@ -30,6 +30,7 @@ SITE_RULES = [
     (r'^Protect · (\w+) (\w\d)$', r'Защити комнату на \2 (медальон \1)'),
     (r'^Reroll (\d+) cards? · (\w+)$', r'Перекрути остальные карты: \1 (медальон \2)'),
     (r'^Leave the central vault closed (.+)$', r'Не открывай центральный сундук: \1'),
+    (r'^Don’t enter the Alchemy Lab III, the doors lock: (.+)$', r'Не заходи в Alchemy Lab III, двери запрутся: \1'),
     (r'^Don’t use the (.+?) ((?:\w\d(?: · )?)+)$', r'Не трогай \1: \2'),
     (r'^Build toward (\w\d)$', r'Веди цепочку к \1'),
     (r'^Move the Architect$', 'Архитектор мешает цепочке: убей его, чтобы он переехал'),

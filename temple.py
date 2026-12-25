@@ -23,7 +23,7 @@ import look
 import medallions
 from lang import tr
 
-VERSION = '1.6.4'
+VERSION = '1.6.5'
 NAME = 'Temple Builder Overlay'
 
 CODE = Path(__file__).resolve().parent  # файлы программы; в exe это временная папка
@@ -151,7 +151,10 @@ def send(command):
 # ---------- сайт через локальный адрес ----------
 # Сайт путает медальон Uromoti со светлой комнатой (Treasure Vault) с медальоном улучшения. Если картинка больше похожа
 # на комнату, чем на медальон, это Uromoti. Когда автор поменяет этот код, замена просто не сработает.
-FIXES = [(b"    const medal = ids.get(name)\n    if (medal === 'add' ||",
+FIXES = [# Лаборатория III запирает двери. Выйти можно, только взяв предмет или вставив кор, и то и другое будит стража: комнату теряем.
+         ("'Don’t use the ' + name,".encode(),
+          "name === 'Soul Core Infuser' ? 'Don’t enter the Alchemy Lab III, the doors lock:' : 'Don’t use the ' + name,".encode()),
+         (b"    const medal = ids.get(name)\n    if (medal === 'add' ||",
           b"    const medal = ids.get(name)\n    const [room, alike] = roomIcon(x, y, dx)\n"
           b"    if (alike > score && alike > 0.58 && medallionRooms.includes(room)) return 'add:' + room\n    if (medal === 'add' ||"),
          # Комнату можно улучшить медальоном один раз, и после этого игра пишет её уровень зелёным, а не жёлтым.

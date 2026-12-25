@@ -8,6 +8,10 @@ In-game overlay for the Vaal temple in Path of Exile 2: shows right on the tiles
 - Reads the temple by itself when the console opens. F7 reads it again by hand.
 - English and Russian, your own hotkeys (Shift+F7).
 
+**New in 1.6.5**
+
+- The hint for a tier III Alchemy Lab now says not to enter it: the doors lock, the only way out we found is the boss fight, and it can cost you the room.
+
 **New in 1.6.4**
 
 - Auto mode is now always on, and its checkbox is gone: open the Temple Console and the plan appears by itself. F7 still reads the temple by hand.
