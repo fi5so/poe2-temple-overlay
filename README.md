@@ -14,14 +14,17 @@ An in-game overlay for the Vaal temple in Path of Exile 2. Press a key: it takes
 
 ## What it does
 
-- shows which rooms to place on the temple, and in what order;
+- shows every room to place this turn right on the temple, and in what order;
 - tells you where to use protection and upgrade medallions;
+- marks in red what not to open, use or fight, and in green what to loot this run;
 - places the Architect's rewards;
 - tells you when the Architect stands in a bad spot and whether to kill him so that he moves;
 - tells you which room to give up for a Sacrifice Room card;
 - heads for Atziri or builds Smithies if you pick that mode;
 - helps you clear the temple to build a Snake: one long chain of rooms;
-- tells you during a run which medallions to pick up and which to skip.
+- tells you during a run which medallions to pick up and which to skip;
+- tells you what to do with the medallions left after the turn: which to discard, which to keep and what for;
+- can show how many of the 60 crystals you have.
 
 ## Quick start
 
@@ -29,7 +32,7 @@ You need Windows 10/11, Chrome or Edge, and an internet connection at least for 
 
 1. Download and run `TempleOverlay.exe`, there is nothing to install. The file is not signed, so Windows may warn you: "More info" → "Run anyway". A small sign appears at the top of the screen for a few seconds, and a chest icon near the clock.
 2. In the game, open the temple console, move the cursor off the temple and press **F7**.
-3. Place the rooms by number, use the marked medallions and run the temple.
+3. Place the rooms by number, use the marked medallions and run the temple. If you have used the Sacrifice Room card, press **F7** once more: a tile is free now.
 4. After the run, close the temple with the red button at the bottom of the console. When you get new cards, press **F7** again.
 
 There is no plan on the screen until you press F7. It stays while the console is open, then disappears by itself.
@@ -44,14 +47,17 @@ There is no plan on the screen until you press F7. It stays while the console is
 | Teal tiles | the way to the boss, dashed ones are still empty |
 | Red cross | this room blocks the Snake and has to go |
 | Red cross with "Sacrifice" | use the Sacrifice Room card on this room |
-| E4, F7 and so on | tile numbers, the same as in the hints. Tiles named in the hints are highlighted. Can be turned off in the settings |
+| E4, F7 and so on | tile numbers, the same as in the hints. Can be turned off in the settings |
+| Red number | something here must be left alone: a central vault, a device or a boss. You can still walk through the room, kill monsters and pick up loot |
+| Green number | loot this room during this run |
+| Yellow or orange number | another tile named in the hints |
 
 ## Hotkeys
 
 | Key | What it does |
 |---|---|
 | F7 | read the temple and plan the turn (new cards = the last turn was played as planned) |
-| F8 | which medallions to take and which to skip, works during a run too |
+| F8 | medallions: which to take, which to skip and what to do with the rest. Works during a run too |
 | F6 | hide or show the plan |
 | Ctrl+F7 | the main button of the turn, such as "Rerolled in game" |
 | Shift+F7 | settings |
@@ -73,7 +79,11 @@ You can change the hotkeys in the settings. They work only while the game is in 
 
 **Streaming or recording?** Turn on "Show on streams and screen recordings" in the settings: by default the overlay hides from screen capture, so viewers in Discord or OBS do not see it. Share the whole screen, not just the game window.
 
-**Auto mode (test)** is a checkbox in the settings: the overlay reads the temple by itself when the console opens, ticks off the rooms you placed and tells you when to press Run Temple. The last 30 screenshots of the reward screen and the open temple are kept only on your computer, in the `samples` folder, so the recognition can be checked.
+**Auto mode (test)** is a checkbox in the settings: the overlay reads the temple by itself when the console opens, ticks off the rooms you placed and tells you when to press Run Temple. It reads the temple again when all rooms are placed, when your hand changes and when you use or discard a medallion. For that, move the cursor off the temple and the medallions. The last 30 screenshots of the reward screen and the open temple are kept only on your computer, in the `samples` folder, so the recognition can be checked.
+
+## Leftover medallions
+
+The bottom of the medallions window (F8) lists what stays in your bag after this turn. Red means discard: it is no use in this mode or a spare copy. Green means keep, with the reason next to it. If the bag is full and everything in it is useful, the overlay names the spare room you need least. Medallions picked up during a run appear after you close the temple and it is read again.
 
 ## Architect rewards
 
@@ -117,7 +127,8 @@ The planning and recognition are done by the code of [Temple Solver](https://git
 | `temple.py` | server, screen capture, windows, hotkeys |
 | `bridge.js` | link to the site, rewards, clearing for the Snake |
 | `look.py` | appearance |
-| `medallions.py` | which medallions to take |
+| `medallions.py` | which medallions to take, keep or discard |
+| `crystals.py` | reads the number of crystals from the screen |
 | `lang.py` | texts in both languages |
 | `config.json` | default settings |
 
