@@ -21,7 +21,7 @@ import lang
 import look
 from lang import tr
 
-VERSION = '1.2.4'
+VERSION = '1.2.5'
 
 CODE = Path(__file__).resolve().parent  # файлы программы; в exe это временная папка
 HERE = CODE                             # настройки, сохранённый сайт и прогресс
@@ -224,13 +224,13 @@ MODS = {'alt': 1, 'ctrl': 2, 'shift': 4}
 
 
 NAMES = {'insert': 0x2D, 'delete': 0x2E, 'home': 0x24, 'end': 0x23, 'pageup': 0x21, 'pagedown': 0x22, 'pause': 0x13,
-         'scrolllock': 0x91, 'space': 0x20, 'num*': 0x6A, 'num+': 0x6B, 'num-': 0x6D, 'num.': 0x6E, 'num/': 0x6F, '`': 0xC0,
+         'scrolllock': 0x91, 'space': 0x20, 'num*': 0x6A, 'num+': 0x6B, 'num-': 0x6D, 'num.': 0x6E, 'num/': 0x6F, '~': 0xC0,
          ';': 0xBA, '=': 0xBB, ',': 0xBC, '-': 0xBD, '.': 0xBE, '/': 0xBF, '[': 0xDB, '\\': 0xDC, ']': 0xDD, "'": 0xDE,
          **{f'num{n}': 0x60 + n for n in range(10)}, **{f'f{n}': 0x6F + n for n in range(1, 25)}}
 TITLES = {'pageup': 'PageUp', 'pagedown': 'PageDown', 'scrolllock': 'ScrollLock'}
 CODES = {vk: TITLES.get(name, name.capitalize()) for name, vk in NAMES.items()}
 CODES.update({c: chr(c) for c in [*range(0x30, 0x3A), *range(0x41, 0x5B)]})
-PLAIN = {0x20, 0xC0, *range(0xBA, 0xC0), *range(0xDB, 0xDF), *range(0x30, 0x3A), *range(0x41, 0x5B)}  # без Ctrl или Alt игра потеряла бы эти клавиши
+PLAIN = {0x20, *range(0xBA, 0xC0), *range(0xDB, 0xDF), *range(0x30, 0x3A), *range(0x41, 0x5B)}  # без Ctrl или Alt игра потеряла бы эти клавиши
 taken = set()       # клавиши, которые держит другая программа
 capture = None      # какую клавишу сейчас меняют в настройках
 
@@ -246,7 +246,7 @@ def parse(key):
 
 
 # Те же кнопки в русской и украинской раскладке. Храним всегда английское имя кнопки.
-LATIN = {**dict(zip('йцукенгшщзхъфывапролджэячсмитьбюё', "qwertyuiop[]asdfghjkl;'zxcvbnm,.`")), 'і': 's', 'ї': ']', 'є': "'", 'ґ': '\\'}
+LATIN = {**dict(zip('йцукенгшщзхъфывапролджэячсмитьбюё', "qwertyuiop[]asdfghjkl;'zxcvbnm,.~")), '`': '~', 'і': 's', 'ї': ']', 'є': "'", 'ґ': '\\'}
 
 
 def canonical(key):
