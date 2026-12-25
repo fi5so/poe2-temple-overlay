@@ -9,6 +9,7 @@ from lang import tr
 
 user32, gdi32 = ctypes.windll.user32, ctypes.windll.gdi32
 GOLD, TEXT, DIM, WARN, ERROR, TEAL, BLUE, GREEN = '#ffd35c', '#efe4cb', '#a2957d', '#ffb454', '#ff7a6b', '#3fe0c0', '#6ccfff', '#8ee06a'
+BAN, RED = '#ff8a80', '#e5322d'  # запреты: текст и заливка
 COLORS = {'info': TEXT, 'warn': WARN, 'error': ERROR}
 
 
@@ -212,9 +213,9 @@ def draw_board(plan, width, icons, shot):
             told = at in named
             f = font(dx * (.27 if told else .21) * S, True)
             b = d.textbbox((x, y), at, font=f, anchor='mm')
-            edge = (WARN if named[at] else GOLD) if told else None
+            edge = (GOLD, WARN, GREEN, RED)[named[at]] if told else None
             d.rounded_rectangle([b[0] - 9, b[1] - 6, b[2] + 9, b[3] + 6], 9, fill=edge or (21, 16, 10, 205))
-            d.text((x, y), at, font=f, fill='#1b1305' if told else '#e6d9b8', anchor='mm')
+            d.text((x, y), at, font=f, fill='#ffffff' if edge == RED else '#1b1305' if told else '#e6d9b8', anchor='mm')
     for m in medals:  # медальон на клетку: значок на правой верхней грани, номер хода остаётся слева
         mark, lock = placed.get(m['i']), m['kind'] == 'lock'
         if mark and mark.get('up') and not lock:
@@ -308,7 +309,7 @@ class Sheet:
                 line = probe
         return lines + [line]
 
-    def text(self, text, color=TEXT, size=15, bold=False, icon=None, right='', number=None, command=None, plus=None, under=''):
+    def text(self, text, color=TEXT, size=15, bold=False, icon=None, right='', number=None, command=None, plus=None, under='', ban=False):
         k, f = self.px, font(self.px(size), bold)
         x, box = self.pad + k(4), k(38) if (icon or number is not None or plus is not None) else 0
         if number is not None or plus is not None:
@@ -320,6 +321,9 @@ class Sheet:
         low = self.wrap(under, font(k(13)), self.w - self.pad - x - k(4)) if under else []
         h = max(box, step * len(lines) + k(18) * len(low) + k(4))
         top, mid = self.y, self.y + h / 2
+        if ban:  # запрет: красная подложка и полоса слева
+            self.d.rounded_rectangle([self.pad - k(4), top, self.w - self.pad, top + h], k(4), fill=(150, 24, 20, 110))
+            self.d.rectangle([self.pad - k(4), top, self.pad, top + h], fill=RED)
         if command:
             hot = self.hover == command
             self.d.rounded_rectangle([self.pad, top, self.w - self.pad, top + h], k(6), fill=(90, 70, 30, 150) if hot else (60, 48, 26, 90))

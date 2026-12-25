@@ -141,6 +141,8 @@ OWN = {
     'Выключить сразу: правой кнопкой по сундуку у часов, потом «Выход».': 'To quit now: right-click the chest icon near the clock, then Quit.',
     'Сам читает храм, когда открыта консоль, и говорит, когда жать Run Temple.': 'Reads the temple when the console opens and tells you when to press Run Temple.',
     'Храм ещё открыт. Закрой его кнопкой внизу, и я посчитаю следующий ход.': 'The temple is still open. Close it with the button below and I will solve the next turn.',
+    'Больше ставить нечего. Зажми Ctrl и жми Run Temple.': 'Nothing more to place. Hold Ctrl and press Run Temple.',
+    'Больше ставить нечего. Осталось нажать медальоны, потом с зажатым Ctrl Run Temple.': 'Nothing more to place. Use the medallions, then hold Ctrl and press Run Temple.',
     'Всё стоит, жми Run Temple.': 'All placed, press Run Temple.', 'Забег идёт. Вернёшься, открой храм.': 'The run is on. When you are back, open the temple.',
     'После убийства Архитектора обязательно': 'After killing the Architect you must',
     'Убей Архитектора и возьми в консоли карту Royal Access. Наведи на неё курсор: покажу, куда поставить.': 'Kill the Architect and take the Royal Access card in the console. Hover it: I will show where to place it.',

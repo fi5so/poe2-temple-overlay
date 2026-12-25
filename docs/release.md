@@ -8,6 +8,12 @@ In-game overlay for the Vaal temple in Path of Exile 2: shows right on the tiles
 - Auto mode (test): reads the temple by itself when the console opens.
 - English and Russian, your own hotkeys (Shift+F7).
 
+**New in 1.6.2**
+
+- The plan now lists every room of the turn at once. Before, it could suggest one room and find more only after you placed it and pressed F7 again.
+- Auto mode reads the temple again when all rooms are placed or your hand changes, for example after the Sacrifice Room card, and tells you when nothing is left to place.
+- Colours in the list and on the tiles: red for what not to open, use or fight, green for what to loot this run.
+
 **New in 1.6.1**
 
 - Crystal counter: a small badge with your energised crystals, such as 14/60, always on screen. It updates in the Temple Console and when a Vaal Beacon tooltip pops up on a map. Off by default, turn it on in the settings. Needs the English game client on maps and takes a few percent of the CPU.

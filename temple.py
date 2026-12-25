@@ -23,7 +23,7 @@ import look
 import medallions
 from lang import tr
 
-VERSION = '1.6.1'
+VERSION = '1.6.2'
 NAME = 'Temple Builder Overlay'
 
 CODE = Path(__file__).resolve().parent  # файлы программы; в exe это временная папка
@@ -186,7 +186,60 @@ FIXES = [(b"    const medal = ids.get(name)\n    if (medal === 'add' ||",
          (b"function extendsAlternatingChain(board, from, id) {\n  const source = board[from].id\n",
           b"const onlyOne = { golem: 'smithy', smithy: 'armoury', armoury: 'garrison', synth: 'transcendent' }\n"
           b"function extendsAlternatingChain(board, from, id) {\n  const source = board[from].id\n"
-          b"  if (onlyOne[id] === source && adj[from].some((k) => board[k]?.id === id)) return true\n")]
+          b"  if (onlyOne[id] === source && adj[from].some((k) => board[k]?.id === id)) return true\n"),
+         # За один расчёт сайт часто ставит одну комнату и останавливается, хотя после неё есть ещё ходы.
+         # Считаем остаток руки заново, пока ходы находятся, и показываем сразу весь список.
+         (b"export function calculatePlan(state) {\n",
+          b"function solveAll(board, hand, inventory, farm, rules) {\n"
+          b"  const plan = solve(board, hand, inventory, farm, rules)\n"
+          b"  if (plan.reroll || !plan.moves.length || !plan.skipped.length) return plan\n"
+          b"  const used = new Set()\n"
+          b"  let after = board\n"
+          b"  for (const { index, i } of plan.moves) {\n"
+          b"    after = place(after, i, plan.cards[index], rules.cap)\n"
+          b"    if (plan.cards[index].source) used.add(plan.cards[index].source - 1)\n"
+          b"  }\n"
+          b"  after = after.map((c, i) => (c && !board[i] ? tile(c.id, c.t, c.mask) : c))\n"
+          b"  const items = inventory.flatMap((item, n) => (used.has(n) ? [] : [n]))\n"
+          b"  const rest = solveAll(after, plan.skipped.map((i) => hand[i]), items.map((n) => inventory[n]), farm, rules)\n"
+          b"  if (!rest.moves.length && !rest.reroll) return plan\n"
+          b"  const card = (k) => {\n"
+          b"    const { source } = rest.cards[k]\n"
+          b"    return source ? plan.cards.findIndex((c) => c.source === items[source - 1] + 1) : plan.skipped[k]\n"
+          b"  }\n"
+          b"  return {\n"
+          b"    ...plan,\n"
+          b"    board: rest.board,\n"
+          b"    moves: [...plan.moves, ...rest.moves.map((m) => ({ ...m, index: card(m.index) }))],\n"
+          b"    skipped: rest.skipped.map((k) => plan.skipped[k]),\n"
+          b"    reroll: rest.reroll,\n"
+          b"    spend: [\n"
+          b"      ...plan.spend.filter((s) => used.has(s.n)),\n"
+          b"      ...rest.spend.map((s) => ({ ...s, n: items[s.n] })),\n"
+          b"    ],\n"
+          b"  }\n"
+          b"}\n"
+          b"\nexport function calculatePlan(state) {\n"),
+         (b"    : solve(board, hand, inventory, farm, rules)\n}", b"    : solveAll(board, hand, inventory, farm, rules)\n}")]
+
+
+# Чего нельзя делать в забеге: не открывать, не трогать, не убивать. Такие строки и клетки красные.
+FORBIDDEN = re.compile(r'^(Don’t |Leave the central vault|Skip the Architect|Skip Atziri|Skip Royal Access|Keep the Architect alive)|не бери|не ставь')
+LOOT = re.compile(r'^(Loot this run|Забери в этом забеге)')  # а это забрать обязательно: зелёным
+
+
+def tone(row):
+    """Цвет подсказки: 3 запрет, 2 забрать, 1 важное, 0 обычное."""
+    return 3 if FORBIDDEN.search(row['text']) else 2 if LOOT.search(row['text']) else int(bool(row.get('warn')))
+
+
+def named(rows):
+    """Клетки из подсказок с их цветом. Если клетка названа дважды, остаётся строже."""
+    cells = {}
+    for r in rows:
+        for c in re.findall(r'\b[A-I][1-9]\b', r['text']):
+            cells[c] = max(tone(r), cells.get(c, 0))
+    return cells
 
 
 def fetch(path):
@@ -584,6 +637,8 @@ class Overlay:
         self.odd, self.asked = 0, 0
         self.lit, self.hover_y = set(), None    # подсвеченные клетки наград и где был курсор на прошлом снимке
         self.placed = []            # клетки плана, где комната уже стоит
+        self.again = False          # всё поставили и перечитали остаток руки
+        self.retry = None           # что было до такого перечитывания: вернёмся сюда, если снимок не прочтётся
         self.opened, self.tab, self.setup_spot, self.note, self.update = None, 'general', None, None, None
         w = self.picker.win
         w.bind('<Motion>', lambda e: self.set_target(self.nearest(e)))
@@ -740,7 +795,8 @@ class Overlay:
             self.references, self.placed, self.base, self.scanned = [], [], None, time.time()
             if error:
                 return self.say(error, 'error')
-            self.finished = self.all_set = False
+            self.finished = self.all_set = self.again = False
+            self.retry = None
             if is_console(shot['image']) and not is_building(part(shot['image'], *BUTTON)) and time.time() - self.asked > 10:
                 return self.temple_is_open()  # повторное нажатие сразу после этого всё равно прочитает храм
             self.waiting = not clients  # снимок уже есть, прочитаем его, как только расчёт запустится
@@ -775,6 +831,14 @@ class Overlay:
         self.say(KEEP if self.key_due else OPEN, 'warn' if self.key_due else 'info', 12)
 
     def report(self, data):
+        if self.retry and (data.get('edit') or data.get('pick') or data.get('done')):
+            old, self.retry = self.retry, None
+            if data.get('edit') or data.get('pick') or data.get('level') == 'error':  # перечитывали сами, правкой не мешаем
+                self.plan, self.placed, self.again = old
+                self.fresh, self.all_set, self.toast = False, True, None
+                self.remember()
+                self.on_screen = bool(self.references)
+                return send('cancel')
         self.plan = data
         if data.get('rewards') or data.get('mode') != 'rush':
             self.key_due = False
@@ -967,12 +1031,18 @@ class Overlay:
             return  # игра подсветила клетки или их закрыла подсказка
         if extra and hand and p.get('view') != 'goal':
             return self.auto_scan()  # поставили не туда: пересчитаем остаток
+        if hand and not wanted and p.get('view') == 'plan':
+            return self.auto_scan(self.again)  # рука изменилась без хода из плана, например отдали комнату карте Sacrifice Room
         self.placed = sorted(changed & wanted)
+        if self.ready():
+            self.auto_scan(True)  # всё стоит: вдруг для остатка руки нашлись ещё ходы
 
-    def auto_scan(self):
+    def auto_scan(self, again=False):
         self.tries += 1
         hidden = self.hidden
+        old = (self.plan, self.placed, self.again)
         self.key('scan')
+        self.again, self.retry = again, old if again and self.fresh else None
         if hidden:  # свёрнутое само не вылезает
             self.hidden, self.toast = True, None
 
@@ -1173,7 +1243,7 @@ class Overlay:
         if not CFG['names']:
             p = {**p, 'rooms': []}
         # комнаты, о которых говорят подсказки, выделяем
-        p = {**p, 'named': {c: bool(r.get('warn')) for r in p.get('rows', []) for c in re.findall(r'\b[A-I][1-9]\b', r['text'])}}
+        p = {**p, 'named': named(p.get('rows', []))}
         key = json.dumps([p.get('rooms'), p['named'], p.get('geometry'), p.get('marks'), p.get('medals'), p.get('route'), p.get('view'), p.get('clear'), lang.language, rect])
         if key != self.board_key or not self.board.shown:
             self.board_key = key
@@ -1220,6 +1290,8 @@ class Overlay:
             s.text(tr('Считаю ход…'), look.DIM)
         elif p.get('guided'):
             s.text(tr('Забег идёт. Вернёшься, открой храм.' if CFG['auto'] else f"Забег идёт. Вернёшься, открой храм и нажми {CFG['keys']['scan']}."), look.DIM)
+        elif self.again and p.get('view') == 'plan' and p.get('mode') != 'clean' and not p.get('rewards') and not [m for m in p.get('marks', []) if not m.get('up')]:
+            s.text(tr('Больше ставить нечего. Осталось нажать медальоны, потом с зажатым Ctrl Run Temple.' if p.get('medals') else 'Больше ставить нечего. Зажми Ctrl и жми Run Temple.'), look.GREEN, 17, True)
         elif self.ready():
             s.text(tr('Дорога стоит. Зажми Ctrl и жми Run Temple.' if p.get('mode') == 'clean' else 'Комнаты стоят. Осталось нажать медальоны и Run Temple.' if p.get('medals') else 'Всё стоит, жми Run Temple.'), look.GREEN, 17, True)
         if fixing:
@@ -1243,7 +1315,11 @@ class Overlay:
         if marks and rows:
             s.line()
         for r in rows:
-            s.text(tr(r['text'].replace(', и сними храм ещё раз', '') if CFG['auto'] else r['text']), look.WARN if r.get('warn') else look.TEXT, 14, icon=icon(r.get('icon'), 30))
+            if self.again and r['text'].startswith('Skip this hand'):
+                continue  # про это уже сказано сверху
+            n = tone(r)
+            s.text(tr(r['text'].replace(', и сними храм ещё раз', '') if CFG['auto'] else r['text']), (look.TEXT, look.WARN, look.GREEN, look.BAN)[n],
+                   15 if n > 1 else 14, n > 1, icon=icon(r.get('icon'), 30), ban=n == 3)
         if self.key_due and p.get('view') != 'goal':
             s.line()
             s.text(tr('После убийства Архитектора обязательно'), look.GOLD, 16, True)
