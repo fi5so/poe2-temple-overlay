@@ -65,6 +65,8 @@ You can change the hotkeys in the settings. They work only while the game is in 
 
 ![Clear for the Snake](docs/clean.en.jpg)
 
+**Streaming or recording?** Turn on "Show on streams and screen recordings" in the settings: by default the overlay hides from screen capture, so viewers in Discord or OBS do not see it. Share the whole screen, not just the game window.
+
 **Auto mode (test)** is a checkbox in the settings: the overlay reads the temple by itself when the console opens, ticks off the rooms you placed and tells you when to press Run Temple. The last 30 screenshots of the reward screen and the open temple are kept only on your computer, in the `samples` folder, so the recognition can be checked.
 
 ## Architect rewards

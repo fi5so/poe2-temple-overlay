@@ -117,6 +117,7 @@ OWN = {
     # настройки
     'Обновления ставит Microsoft Store.': 'Microsoft Store installs the updates.',
     'Настройки': 'Settings', 'Общее': 'General', 'Клавиши': 'Hotkeys', 'О программе': 'About', 'Режим': 'Mode', 'Язык': 'Language',
+    'Показывать на стриме и записи экрана': 'Show on streams and screen recordings',
     'Список ходов рядом с храмом': 'Move list next to the temple', 'Размер панели': 'Panel size',
     'Вернуть панель на место': 'Reset panel position', 'Новый режим сработает со следующего снимка храма.': 'The mode applies from the next temple scan.',
     'Авторежим (тест)': 'Auto mode (test)',

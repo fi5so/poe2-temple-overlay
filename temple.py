@@ -22,7 +22,7 @@ import look
 import medallions
 from lang import tr
 
-VERSION = '1.4.0'
+VERSION = '1.5.0'
 NAME = 'Temple Builder Overlay'
 
 CODE = Path(__file__).resolve().parent  # файлы программы; в exe это временная папка
@@ -48,7 +48,7 @@ ORIGIN = f'http://127.0.0.1:{PORT}'
 
 def save(**changes):
     CFG.update(changes)
-    keep = ('keys', 'language', 'mode', 'list', 'auto', 'tray', 'with_game', 'size', 'updates', 'panel', 'bag')
+    keep = ('keys', 'language', 'mode', 'list', 'auto', 'tray', 'with_game', 'size', 'updates', 'stream', 'panel', 'bag')
     MINE.write_text(json.dumps({k: CFG[k] for k in keep}, ensure_ascii=False, indent=2), encoding='utf-8')
 
 
@@ -75,13 +75,46 @@ def game_rect(h):
 
 def grab(left, top, right, bottom):
     """Кусок экрана. Быстрее ImageGrab, который каждый раз снимает все мониторы целиком."""
+    own = from_window() if CFG['stream'] else None
+    if own:
+        image, (x, y, *_) = own
+        return image.crop((left - x, top - y, right - x, bottom - y))
     w, h = right - left, bottom - top
+    return snap(w, h, lambda dc, screen: win32gui.BitBlt(dc, 0, 0, w, h, screen, left, top, 0x00CC0020))
+
+
+last = {'time': 0, 'got': None}
+last_lock = threading.Lock()
+
+
+def from_window():
+    """Окно игры без всего, что лежит поверх: оверлей виден на стриме, но не попадает на наши снимки.
+    Кадр живёт десятую долю секунды, чтобы не снимать окно заново ради каждого кусочка."""
+    with last_lock:
+        if time.time() - last['time'] > .1:
+            last.update(got=None)
+            h = game()
+            if h:
+                rect = game_rect(h)
+                w, hgt = rect[2] - rect[0], rect[3] - rect[1]
+                if w > 0 and hgt > 0:
+                    for _ in range(2):  # первый кадр только что открытого окна бывает чёрным
+                        image = snap(w, hgt, lambda dc, _: user32.PrintWindow(h, ctypes.c_void_p(int(dc)), 3))
+                        if max(ImageStat.Stat(image.resize((64, 36))).mean) >= 2:
+                            last['got'] = image, rect
+                            break
+                        time.sleep(.03)
+            last['time'] = time.time()
+        return last['got']
+
+
+def snap(w, h, paint):
     screen = win32gui.GetDC(0)
     dc = win32gui.CreateCompatibleDC(screen)
     bitmap = win32gui.CreateCompatibleBitmap(screen, w, h)
     old = win32gui.SelectObject(dc, bitmap)
     try:
-        win32gui.BitBlt(dc, 0, 0, w, h, screen, left, top, 0x00CC0020)
+        paint(dc, screen)
         win32gui.SelectObject(dc, old)
         head = struct.pack('<LllHHLLllLL', 40, w, -h, 1, 32, 0, 0, 0, 0, 0, 0)
         data = ctypes.create_string_buffer(w * h * 4)
@@ -118,7 +151,13 @@ def send(command):
 # на комнату, чем на медальон, это Uromoti. Когда автор поменяет этот код, замена просто не сработает.
 FIXES = [(b"    const medal = ids.get(name)\n    if (medal === 'add' ||",
           b"    const medal = ids.get(name)\n    const [room, alike] = roomIcon(x, y, dx)\n"
-          b"    if (alike > score && alike > 0.58 && medallionRooms.includes(room)) return 'add:' + room\n    if (medal === 'add' ||")]
+          b"    if (alike > score && alike > 0.58 && medallionRooms.includes(room)) return 'add:' + room\n    if (medal === 'add' ||"),
+         # Комната не принимает рядом вторую такую же усиливающую комнату: игра не даёт поставить вторые Golem Works
+         # к той же кузнице. Проверено по снимкам игры (баги 27, 29 и 34 на сайте решателя и наш храм).
+         (b"function extendsAlternatingChain(board, from, id) {\n  const source = board[from].id\n",
+          b"const onlyOne = { golem: 'smithy', smithy: 'armoury', armoury: 'garrison', synth: 'transcendent' }\n"
+          b"function extendsAlternatingChain(board, from, id) {\n  const source = board[from].id\n"
+          b"  if (onlyOne[id] === source && adj[from].some((k) => board[k]?.id === id)) return true\n")]
 
 
 def fetch(path):
@@ -402,10 +441,15 @@ class Glass:
         if not self.shown:
             self.win.deiconify()
             self.win.update_idletasks()
-            self.secret = bool(user32.SetWindowDisplayAffinity(self.hwnd, 0x11))  # на снимках окна не видно
+            self.veil()
             self.shown = True
         look.blit(self.hwnd, image, x, y)
         self.raise_()
+
+    def veil(self):
+        """Прячем окно от захвата экрана, чтобы оно не попало на снимок храма. Для стрима не прячем, а снимаем само окно игры."""
+        hidden = bool(user32.SetWindowDisplayAffinity(self.hwnd, 0 if CFG['stream'] else 0x11))
+        self.secret = bool(from_window()) if CFG['stream'] else hidden
 
     def raise_(self):
         user32.SetWindowPos(self.hwnd, -1, 0, 0, 0, 0, 0x0013)
@@ -714,6 +758,10 @@ class Overlay:
             self.console, self.before, self.placed, self.tries = False, None, [], 0
         elif what in ('tray', 'with_game'):
             save(**{what: not CFG[what]})
+        elif what == 'stream':
+            save(stream=not CFG['stream'])
+            for g in (self.board, self.panel, self.picker, self.setup, self.pouch, self.hello):
+                g.veil()
         elif what == 'size':
             save(size=int(value))
         elif what == 'panel':
@@ -1120,6 +1168,7 @@ class Overlay:
             s.check(tr('Авторежим (тест)'), 'set:auto', CFG['auto'])
             s.text(tr('Сам читает храм, когда открыта консоль, и говорит, когда жать Run Temple.'), look.DIM, 13)
             s.check(tr('Список ходов рядом с храмом'), 'set:list', CFG['list'])
+            s.check(tr('Показывать на стриме и записи экрана'), 'set:stream', CFG['stream'])
             s.line()
             s.text(tr('Сворачивание и закрытие'), look.DIM, 14)
             s.check(tr('Крестик сворачивает всё в трей'), 'set:tray', CFG['tray'])

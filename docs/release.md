@@ -8,6 +8,11 @@ In-game overlay for the Vaal temple in Path of Exile 2: shows right on the tiles
 - Auto mode (test): reads the temple by itself when the console opens.
 - English and Russian, your own hotkeys (Shift+F7).
 
+**New in 1.5.0**
+
+- New setting "Show on streams and screen recordings": viewers in Discord or OBS can now see the overlay. Share the whole screen, not just the game window.
+- The plan no longer suggests rooms the game refuses, such as a second Golem Works on the same Smithy.
+
 Planning is done by [Temple Solver](https://github.com/HonorCodes/a-temple-solver) by HonorCodes. The overlay only looks at the screen: it presses nothing in the game and does not read its memory. Not affiliated with Grinding Gear Games.
 
 [Instructions](https://github.com/fi5so/poe2-temple-overlay#readme) · [Инструкция на русском](https://github.com/fi5so/poe2-temple-overlay/blob/main/README.ru.md)
