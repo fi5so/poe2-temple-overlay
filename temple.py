@@ -21,7 +21,7 @@ import lang
 import look
 from lang import tr
 
-VERSION = '1.2.1'
+VERSION = '1.2.2'
 
 CODE = Path(__file__).resolve().parent  # файлы программы; в exe это временная папка
 HERE = CODE                             # настройки, сохранённый сайт и прогресс
@@ -225,11 +225,12 @@ MODS = {'alt': 1, 'ctrl': 2, 'shift': 4}
 
 NAMES = {'insert': 0x2D, 'delete': 0x2E, 'home': 0x24, 'end': 0x23, 'pageup': 0x21, 'pagedown': 0x22, 'pause': 0x13,
          'scrolllock': 0x91, 'space': 0x20, 'num*': 0x6A, 'num+': 0x6B, 'num-': 0x6D, 'num.': 0x6E, 'num/': 0x6F, '`': 0xC0,
+         ';': 0xBA, '=': 0xBB, ',': 0xBC, '-': 0xBD, '.': 0xBE, '/': 0xBF, '[': 0xDB, '\\': 0xDC, ']': 0xDD, "'": 0xDE,
          **{f'num{n}': 0x60 + n for n in range(10)}, **{f'f{n}': 0x6F + n for n in range(1, 25)}}
 TITLES = {'pageup': 'PageUp', 'pagedown': 'PageDown', 'scrolllock': 'ScrollLock'}
 CODES = {vk: TITLES.get(name, name.capitalize()) for name, vk in NAMES.items()}
 CODES.update({c: chr(c) for c in [*range(0x30, 0x3A), *range(0x41, 0x5B)]})
-PLAIN = {0x20, 0xC0, *range(0x30, 0x3A), *range(0x41, 0x5B)}  # без Ctrl или Alt игра потеряла бы эти клавиши
+PLAIN = {0x20, 0xC0, *range(0xBA, 0xC0), *range(0xDB, 0xDF), *range(0x30, 0x3A), *range(0x41, 0x5B)}  # без Ctrl или Alt игра потеряла бы эти клавиши
 taken = set()       # клавиши, которые держит другая программа
 capture = None      # какую клавишу сейчас меняют в настройках
 
@@ -242,6 +243,37 @@ def parse(key):
         mods |= MODS[head]
     vk = NAMES.get(parts) or (ord(parts.upper()) if len(parts) == 1 else None)
     return mods, vk
+
+
+# Те же кнопки в русской и украинской раскладке. Храним всегда английское имя кнопки.
+LATIN = {**dict(zip('йцукенгшщзхъфывапролджэячсмитьбюё', "qwertyuiop[]asdfghjkl;'zxcvbnm,.`")), 'і': 's', 'ї': ']', 'є': "'", 'ґ': '\\'}
+
+
+def canonical(key):
+    """«ctrl + П», «CTRL+g» и «Ctrl+G» это одна клавиша «Ctrl+G». Непонятную или опасную для игры не берём: None."""
+    if not key:
+        return ''
+    parts = str(key).lower().replace(' ', '')
+    mods = set()
+    while '+' in parts and parts.split('+')[0] in MODS:
+        head, parts = parts.split('+', 1)
+        mods.add(head)
+    vk = parse(LATIN.get(parts, parts))[1]
+    if vk not in CODES or vk in PLAIN and not mods & {'ctrl', 'alt'}:
+        return None
+    return '+'.join([m.capitalize() for m in ('ctrl', 'alt', 'shift') if m in mods] + [CODES[vk]])
+
+
+def clean_keys():
+    """Настройки могли править руками: приводим к одному виду, непонятное и повторы возвращаем к исходным."""
+    seen, keys = set(), {}
+    for action, key in CFG['keys'].items():
+        key = canonical(key)
+        if key is None or not key and action in ('scan', 'settings'):
+            key = DEFAULT_KEYS[action]
+        keys[action] = '' if key in seen else key
+        seen.add(key)
+    CFG['keys'] = keys if keys['scan'] and keys['settings'] else dict(DEFAULT_KEYS)
 
 
 def hotkeys():
@@ -268,6 +300,7 @@ def hotkeys():
 
 
 told = set()
+clean_keys()
 
 
 def listen(action):
