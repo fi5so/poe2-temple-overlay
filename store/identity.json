@@ -1,7 +1,7 @@
 {
-  "name": "TempleOverlay.Test",
-  "publisher": "CN=TempleOverlayTest",
-  "author": "fi5so",
+  "name": "Fi5so.TempleOverlay",
+  "publisher": "CN=4909FE9B-DA56-4775-AE5A-EC3A383F3E9C",
+  "author": "Fi5so",
   "title": "Temple Overlay",
   "solver": "605958e3d0a0b2bc34adcd4ef4a9d4f5ef08281f"
 }
