@@ -91,7 +91,7 @@ Tested on the English game client at 2560×1440. Recognition may fail at other r
 ## Quit, update, remove
 
 - **Quit:** right-click the chest icon near the clock → "Quit". The X only hides the overlay to the tray, and the program quits by itself a couple of minutes after you close the game. Both can be turned off in the settings.
-- **Update:** the "About" tab in the settings tells you about a new version. Download the new exe and replace the old one, your settings stay.
+- **Update:** happens by itself on start: the program downloads the new version from GitHub, replaces itself and restarts, your settings stay. You can turn it off on the "About" tab in the settings and press "Update now" there instead. Versions before 1.5.2 cannot do this: download the new exe and replace the old one.
 - **Remove:** quit the program, then delete the exe and the `%LOCALAPPDATA%\TempleOverlay` folder with your settings and progress.
 
 ## Safety and privacy

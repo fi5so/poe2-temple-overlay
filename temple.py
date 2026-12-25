@@ -22,7 +22,7 @@ import look
 import medallions
 from lang import tr
 
-VERSION = '1.5.1'
+VERSION = '1.5.2'
 NAME = 'Temple Builder Overlay'
 
 CODE = Path(__file__).resolve().parent  # файлы программы; в exe это временная папка
@@ -792,6 +792,11 @@ class Overlay:
         elif what == 'check':
             self.update = ('Проверяю…', 'info', None)
             threading.Thread(target=check_update, daemon=True).start()
+        elif what == 'install':
+            new = self.update and self.update[2]
+            if isinstance(new, dict):  # второе нажатие уже ничего не запустит
+                self.update = ('Скачиваю обновление…', 'info', 'busy')
+                threading.Thread(target=install_update, args=(new,), daemon=True).start()
         elif what == 'open':
             webbrowser.open({'page': f"https://github.com/{CFG['project']}", 'solver': 'https://github.com/HonorCodes/a-temple-solver',
                              'new': f"https://github.com/{CFG['project']}/releases/latest"}[value])
@@ -814,6 +819,14 @@ class Overlay:
 
     def updated(self, *result):
         self.update = result
+        if UPDATING in result[0] and not self.opened:
+            self.say(result[0], 'info', 15) if in_front() else notify(result[0])
+        elif isinstance(result[2], dict) and not self.opened:  # нашли при запуске: предлагаем сами, настройки откроются сразу на кнопке
+            self.tab = 'about'
+            if in_front():
+                self.say(f"{result[0]}. Нажми {CFG['keys']['settings']}, там кнопка «Обновить сейчас».", 'info', 15)
+            else:
+                notify(f'{result[0]}. Нажми сюда, чтобы обновить.')
 
     # ---------- авторежим ----------
     def look(self, image, cursor):
@@ -1223,8 +1236,10 @@ class Overlay:
             if STORE:
                 s.text(tr('Обновления ставит Microsoft Store.'), look.DIM, 14)
             else:
-                s.buttons([(tr('Открыть страницу загрузки'), 'set:open:new', 'main', None)] if new else [(tr('Проверить обновления'), 'set:check', 'main', None)])
-                s.check(tr('Проверять при запуске'), 'set:updates', CFG['updates'])
+                if new != 'busy':
+                    s.buttons([(tr('Обновить сейчас'), 'set:install', 'main', None)] if isinstance(new, dict) else
+                              [(tr('Открыть страницу загрузки'), 'set:open:new', 'main', None)] if new else [(tr('Проверить обновления'), 'set:check', 'main', None)])
+                s.check(tr('Обновлять при запуске'), 'set:updates', CFG['updates'])
             s.line()
             s.text(tr('Ходы считает Temple Solver, автор HonorCodes.'), size=14)
             s.text(tr('Лицензия MPL-2.0. Проект не связан с Grinding Gear Games.'), look.DIM, 13)
@@ -1398,19 +1413,79 @@ def eyes():
 
 
 # ---------- запуск ----------
-def check_update():
-    """Спрашиваем у GitHub номер последнего выпуска. Ничего о пользователе не передаём и сами ничего не скачиваем."""
+UPDATING = 'Обновляюсь и перезапущусь сам.'
+
+
+def check_update(install=False):
+    """Спрашиваем у GitHub номер последнего выпуска. Ничего о пользователе не передаём. При запуске обновляемся сразу, иначе по кнопке."""
     number = lambda v: [int(n) for n in re.findall(r'\d+', v)[:3]]
     try:
         ask = urllib.request.Request(f"https://api.github.com/repos/{CFG['project']}/releases/latest", headers={'User-Agent': 'TempleOverlay'})
         with urllib.request.urlopen(ask, timeout=10) as answer:
-            tag = json.loads(answer.read())['tag_name']
+            release = json.loads(answer.read())
+        tag = release['tag_name']
         new = number(tag) > number(VERSION)
+        if new:
+            file = next((a for a in release.get('assets', []) if a['name'] == 'TempleOverlay.exe'), {})
+            sha = (file.get('digest') or '').partition('sha256:')[2]
+            ok = getattr(sys, 'frozen', False) and sha and file['browser_download_url'].startswith(f"https://github.com/{CFG['project']}/")
+            new = {'url': file['browser_download_url'], 'sha': sha, 'size': file['size']} if ok else 'page'
+        if install and isinstance(new, dict):
+            ui.put(('update', f"Есть новая версия: {tag.lstrip('v')}. {UPDATING}", 'info', 'busy'))
+            return install_update(new)
         ui.put(('update', f"Есть новая версия: {tag.lstrip('v')}" if new else 'У тебя последняя версия.', 'info', new))
     except urllib.error.HTTPError as e:
         ui.put(('update', 'Опубликованных версий пока нет.' if e.code == 404 else 'Не получилось проверить: нет связи с GitHub.', 'info', None))
     except (OSError, ValueError, KeyError):
         ui.put(('update', 'Не получилось проверить: нет связи с GitHub.', 'warn', None))
+
+
+def install_update(new):
+    """Качаем новый exe рядом со старым, сверяем с суммой от GitHub, меняем местами и запускаем. Работающий exe
+    Windows удалить не даёт, а переименовать даёт: старый удалит уже новая программа."""
+    exe = Path(sys.executable)
+    fresh, old = exe.with_name(exe.name + '.new'), exe.with_name(exe.name + '.old')
+    moved = False
+    try:
+        ask, digest, got, told = urllib.request.Request(new['url'], headers={'User-Agent': 'TempleOverlay'}), hashlib.sha256(), 0, 0
+        with urllib.request.urlopen(ask, timeout=30) as answer, open(fresh, 'wb') as file:
+            while block := answer.read(1 << 18):
+                file.write(block)
+                digest.update(block)
+                got += len(block)
+                if got * 100 // new['size'] >= told + 5:
+                    told = min(100, got * 100 // new['size'])
+                    ui.put(('update', f'Скачиваю обновление: {told}%', 'info', 'busy'))
+        if digest.hexdigest() != new['sha']:
+            raise ValueError('checksum')
+        ui.put(('update', 'Перезапускаюсь…', 'info', 'busy'))
+        old.unlink(missing_ok=True)
+        exe.rename(old)
+        moved = True
+        fresh.rename(exe)
+        # новая программа распакуется сама, а не возьмёт файлы старой
+        env = {k: v for k, v in os.environ.items() if not k.startswith(('_PYI', '_MEI', 'TCL_', 'TK_'))}
+        subprocess.Popen([str(exe), '--updated'], cwd=exe.parent, env={**env, 'PYINSTALLER_RESET_ENVIRONMENT': '1'})
+    except (OSError, ValueError):
+        try:
+            if moved:
+                exe.unlink(missing_ok=True)
+                old.rename(exe)
+            fresh.unlink(missing_ok=True)
+        except OSError:
+            pass
+        return ui.put(('update', 'Не получилось обновить. Скачай новую версию вручную.', 'warn', 'page'))
+    ui.put(('quit',))
+
+
+def clear_old():
+    """После обновления: старый exe ещё пару секунд закрывается, потом его можно удалить."""
+    old = Path(sys.executable + '.old')
+    for _ in range(40):
+        try:
+            return old.unlink(missing_ok=True)
+        except OSError:
+            time.sleep(.5)
 
 
 def open_site():
@@ -1458,7 +1533,7 @@ def tray_name():
 def tray():
     """Значок у часов: настройки и выход."""
     def message(h, msg, w, l):
-        if l == 0x0202:    # левый клик
+        if l in (0x0202, 0x0405):    # левый клик по значку или по сообщению у часов
             ui.put(('key', 'settings:tray'))
         elif l == 0x0205:  # правый клик
             menu = win32gui.CreatePopupMenu()
@@ -1502,9 +1577,14 @@ def warm():
 
 
 def main():
-    try:
-        server = Server(('127.0.0.1', PORT), Handler)
-    except OSError:
+    server, updated = None, '--updated' in sys.argv
+    for _ in range(60 if updated else 1):  # после обновления прошлая программа ещё закрывается
+        try:
+            server = Server(('127.0.0.1', PORT), Handler)
+            break
+        except OSError:
+            updated and time.sleep(.5)
+    if not server:
         user32.MessageBoxW(0, tr('Программа уже запущена: её значок у часов. Если значка нет, порт занят (port в config.json).'), NAME, 0x30)
         return
     threading.Thread(target=server.serve_forever, daemon=True).start()
@@ -1513,8 +1593,10 @@ def main():
     app.browser, app.browser_at = open_site(), time.time()
     threading.Thread(target=tray, daemon=True).start()
     threading.Thread(target=eyes, daemon=True).start()
-    if CFG['updates'] and not STORE:
-        threading.Thread(target=check_update, daemon=True).start()
+    if updated:
+        threading.Thread(target=clear_old, daemon=True).start()
+    if CFG['updates'] and not STORE:  # сразу после обновления второй раз не ставим, иначе ошибка в выпуске закружит программу
+        threading.Thread(target=check_update, args=(not updated,), daemon=True).start()
     threading.Thread(target=warm, daemon=True).start()
     app.root.mainloop()
 
