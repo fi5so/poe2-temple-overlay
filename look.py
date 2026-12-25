@@ -3,8 +3,7 @@ import ctypes, io
 from ctypes import wintypes
 from functools import lru_cache
 
-import numpy as np
-from PIL import Image, ImageDraw, ImageFilter, ImageFont
+from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageFont
 
 user32, gdi32 = ctypes.windll.user32, ctypes.windll.gdi32
 GOLD, TEXT, DIM, WARN, ERROR, TEAL, BLUE = '#ffd35c', '#efe4cb', '#a2957d', '#ffb454', '#ff7a6b', '#3fe0c0', '#6ccfff'
@@ -41,11 +40,8 @@ user32.UpdateLayeredWindow.argtypes = [ctypes.c_void_p, ctypes.c_void_p, ctypes.
 def blit(hwnd, image, x, y):
     """Показать RGBA-картинку в окне hwnd на месте x, y."""
     w, h = image.size
-    a = np.asarray(image.convert('RGBA')).astype(np.uint16)
-    out = np.empty((h, w, 4), np.uint8)
-    for to, ch in enumerate((2, 1, 0)):
-        out[..., to] = a[..., ch] * a[..., 3] // 255
-    out[..., 3] = a[..., 3]
+    r, g, b, a = image.convert('RGBA').split()
+    out = Image.merge('RGBA', [ImageChops.multiply(c, a) for c in (b, g, r)] + [a])  # Windows ждёт BGRA, умноженный на прозрачность
     head = BITMAPINFOHEADER(40, w, -h, 1, 32, 0, 0, 0, 0, 0, 0)
     bits = ctypes.c_void_p()
     screen = user32.GetDC(None)
@@ -197,6 +193,11 @@ def draw_targets(targets, w, h):
     """Правка: рамки на всём, что можно нажать. Заливка почти невидимая, но мышь её чувствует."""
     im = Image.new('RGBA', (w * 2, h * 2))
     d = ImageDraw.Draw(im)
+    tiles = [[v * w * 2 for v in t['spot']] for t in targets if t['key'] == 'board']
+    if tiles:  # зазоры между клетками тоже ловят мышь, чтобы клик не ушёл в игру
+        xs, ys, r = [t[0] for t in tiles], [t[1] for t in tiles], tiles[0][2] / 2
+        cx, cy = (min(xs) + max(xs)) / 2, (min(ys) + max(ys)) / 2
+        d.polygon([(cx, min(ys) - r), (max(xs) + r, cy), (cx, max(ys) + r), (min(xs) - r, cy)], fill=(0, 0, 0, 3))
     for t in targets:
         x, y, size = (v * w * 2 for v in t['spot'])
         if t['key'] == 'board':

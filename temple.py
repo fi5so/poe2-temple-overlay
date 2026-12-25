@@ -2,7 +2,7 @@
 
 Программа только смотрит на экран. В игру она ничего не нажимает и память не читает.
 """
-import atexit, ctypes, hashlib, io, json, mimetypes, queue, re, subprocess, threading, time
+import atexit, ctypes, hashlib, io, json, mimetypes, os, queue, re, subprocess, sys, threading, time
 import urllib.error, urllib.request
 from ctypes import wintypes
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -14,12 +14,18 @@ user32.SetProcessDpiAwarenessContext(ctypes.c_void_p(-4))
 import tkinter as tk
 import win32gui
 import win32job
-from PIL import Image, ImageGrab, ImageStat
+from PIL import ImageGrab, ImageStat
 
 import look
 
-HERE = Path(__file__).resolve().parent
-CFG = json.loads((HERE / 'config.json').read_text(encoding='utf-8'))
+CODE = Path(__file__).resolve().parent  # файлы программы; в exe это временная папка
+HERE = CODE                             # настройки, сохранённый сайт и прогресс
+if getattr(sys, 'frozen', False):
+    HERE = Path(os.environ['LOCALAPPDATA']) / 'TempleOverlay'
+    HERE.mkdir(exist_ok=True)
+    if not (HERE / 'config.json').exists():
+        (HERE / 'config.json').write_bytes((CODE / 'config.json').read_bytes())
+CFG = {**json.loads((CODE / 'config.json').read_text(encoding='utf-8')), **json.loads((HERE / 'config.json').read_text(encoding='utf-8-sig'))}
 PORT = CFG['port']
 ORIGIN = f'http://127.0.0.1:{PORT}'
 CACHE = HERE / 'cache'
@@ -112,7 +118,7 @@ class Handler(BaseHTTPRequestHandler):
         if path == '__shot':
             return self.reply(shot['png'], 'image/png')
         if path == '__bridge.js':
-            return self.reply((HERE / 'bridge.js').read_bytes(), 'text/javascript; charset=utf-8')
+            return self.reply((CODE / 'bridge.js').read_bytes(), 'text/javascript; charset=utf-8')
         if '..' in path or ':' in path or '\\' in path:
             return self.reply(b'', code=404)
         try:
@@ -689,11 +695,14 @@ def tray():
         elif l == 0x0205:  # правый клик
             menu = win32gui.CreatePopupMenu()
             win32gui.AppendMenu(menu, 0, 1, f"Панель  {CFG['overlay']}")
+            win32gui.AppendMenu(menu, 0, 3, 'Настройки')
             win32gui.AppendMenu(menu, 0, 2, 'Выход')
             win32gui.SetForegroundWindow(h)
             choice = win32gui.TrackPopupMenu(menu, 0x0100 | 0x0020, *win32gui.GetCursorPos(), 0, h, None)
             win32gui.DestroyMenu(menu)
-            if choice:
+            if choice == 3:
+                subprocess.Popen(['notepad.exe', str(HERE / 'config.json')])
+            elif choice:
                 ui.put(('key', 'overlay') if choice == 1 else ('quit',))
         return 0
     c = win32gui.WNDCLASS()
@@ -701,12 +710,7 @@ def tray():
     win32gui.RegisterClass(c)
     h = win32gui.CreateWindow('TempleTray', 'Храм', 0, 0, 0, 0, 0, 0, 0, 0, None)
     size = 32
-    path = HERE / 'cache' / 'tray.ico'
-    try:
-        Image.open(io.BytesIO(fetch('assets/IconAtziri.webp'))).convert('RGBA').resize((size, size)).save(path, sizes=[(size, size)])
-        picture = win32gui.LoadImage(0, str(path), 1, size, size, 0x10)
-    except (OSError, win32gui.error):
-        picture = win32gui.LoadIcon(0, 32512)
+    picture = win32gui.LoadImage(0, str(CODE / 'icon.ico'), 1, size, size, 0x10)
     icon = (h, 0, 1 | 2 | 4, 0x0401, picture, 'Храм PoE2')
     win32gui.Shell_NotifyIcon(0, icon)
     win32gui.Shell_NotifyIcon(1, (h, 0, 0x10, 0x0401, picture, 'Храм PoE2',

@@ -2,3 +2,6 @@ cache/
 browser/
 panel.json
 __pycache__/
+build/
+dist/
+*.spec
