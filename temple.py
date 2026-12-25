@@ -21,7 +21,7 @@ import lang
 import look
 from lang import tr
 
-VERSION = '1.2.5'
+VERSION = '1.2.6'
 
 CODE = Path(__file__).resolve().parent  # файлы программы; в exe это временная папка
 HERE = CODE                             # настройки, сохранённый сайт и прогресс
@@ -647,6 +647,7 @@ class Overlay:
         elif what == 'lang':
             lang.language = value
             save(language=value)
+            tray_name()
         elif what == 'list':
             save(list=not CFG['list'])
         elif what == 'auto':
@@ -1259,7 +1260,13 @@ TRAY = None
 def notify(text):
     """Сообщение у часов, когда игра не впереди."""
     if TRAY:
-        win32gui.Shell_NotifyIcon(1, (*TRAY, tr(text), 10, tr('Храм PoE2')))
+        win32gui.Shell_NotifyIcon(1, (TRAY[0], 0, 0x10, *TRAY[1:], tr('Храм PoE2'), tr(text), 10, tr('Храм PoE2')))
+
+
+def tray_name():
+    """Подпись значка на выбранном языке."""
+    if TRAY:
+        win32gui.Shell_NotifyIcon(1, (TRAY[0], 0, 4, *TRAY[1:], tr('Храм PoE2')))
 
 
 def tray():
@@ -1286,7 +1293,7 @@ def tray():
     icon = (h, 0, 1 | 2 | 4, 0x0401, picture, tr('Храм PoE2'))
     win32gui.Shell_NotifyIcon(0, icon)
     global TRAY
-    TRAY = (h, 0, 0x10, 0x0401, picture, tr('Храм PoE2'))
+    TRAY = (h, 0x0401, picture)
     k = CFG['keys']
     win32gui.Shell_NotifyIcon(1, (h, 0, 0x10, 0x0401, picture, tr('Храм PoE2'),
                                   tr(f"В игре открой консоль храма и нажми {k['scan']}. Настройки: {k['settings']}."), 10, tr('Храм запущен')))
