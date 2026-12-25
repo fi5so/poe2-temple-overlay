@@ -1,0 +1,14 @@
+{
+  "scan": "F7",
+  "overlay": "F6",
+  "done": "Shift+F7",
+  "alt": "Ctrl+F7",
+  "port": 8791,
+  "game_title": "Path of Exile 2",
+  "friends": [
+    "Exiled Exchange 2"
+  ],
+  "site": "https://honorcodes.github.io/a-temple-solver/",
+  "panel_x": 490,
+  "panel_y": 40
+}

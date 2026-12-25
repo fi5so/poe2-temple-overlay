@@ -1,0 +1,344 @@
+"""Внешний вид: рисуем картинками с прозрачностью, поэтому края гладкие и сквозь рамки видно игру."""
+import ctypes, io
+from ctypes import wintypes
+from functools import lru_cache
+
+import numpy as np
+from PIL import Image, ImageDraw, ImageFilter, ImageFont
+
+user32, gdi32 = ctypes.windll.user32, ctypes.windll.gdi32
+GOLD, TEXT, DIM, WARN, ERROR, TEAL, BLUE = '#ffd35c', '#efe4cb', '#a2957d', '#ffb454', '#ff7a6b', '#3fe0c0', '#6ccfff'
+COLORS = {'info': TEXT, 'warn': WARN, 'error': ERROR}
+
+
+@lru_cache(None)
+def font(size, bold=False):
+    return ImageFont.truetype(r'C:\Windows\Fonts\%s.ttf' % ('seguisb' if bold else 'segoeui'), int(size))
+
+
+# ---------- окно с попиксельной прозрачностью ----------
+class BITMAPINFOHEADER(ctypes.Structure):
+    _fields_ = [('size', wintypes.DWORD), ('w', wintypes.LONG), ('h', wintypes.LONG), ('planes', wintypes.WORD),
+                ('bits', wintypes.WORD), ('comp', wintypes.DWORD), ('image', wintypes.DWORD), ('xp', wintypes.LONG),
+                ('yp', wintypes.LONG), ('used', wintypes.DWORD), ('important', wintypes.DWORD)]
+
+
+class BLEND(ctypes.Structure):
+    _fields_ = [('op', ctypes.c_byte), ('flags', ctypes.c_byte), ('alpha', ctypes.c_ubyte), ('format', ctypes.c_ubyte)]
+
+
+for name in ('GetDC', 'CreateCompatibleDC', 'CreateDIBSection', 'SelectObject'):
+    getattr(user32 if name == 'GetDC' else gdi32, name).restype = ctypes.c_void_p
+gdi32.CreateCompatibleDC.argtypes = [ctypes.c_void_p]
+gdi32.CreateDIBSection.argtypes = [ctypes.c_void_p, ctypes.c_void_p, wintypes.UINT, ctypes.POINTER(ctypes.c_void_p), ctypes.c_void_p, wintypes.DWORD]
+gdi32.SelectObject.argtypes = [ctypes.c_void_p, ctypes.c_void_p]
+gdi32.DeleteObject.argtypes = gdi32.DeleteDC.argtypes = [ctypes.c_void_p]
+user32.ReleaseDC.argtypes = [ctypes.c_void_p, ctypes.c_void_p]
+user32.UpdateLayeredWindow.argtypes = [ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p,
+                                       ctypes.c_void_p, wintypes.DWORD, ctypes.c_void_p, wintypes.DWORD]
+
+
+def blit(hwnd, image, x, y):
+    """Показать RGBA-картинку в окне hwnd на месте x, y."""
+    w, h = image.size
+    a = np.asarray(image.convert('RGBA')).astype(np.uint16)
+    out = np.empty((h, w, 4), np.uint8)
+    for to, ch in enumerate((2, 1, 0)):
+        out[..., to] = a[..., ch] * a[..., 3] // 255
+    out[..., 3] = a[..., 3]
+    head = BITMAPINFOHEADER(40, w, -h, 1, 32, 0, 0, 0, 0, 0, 0)
+    bits = ctypes.c_void_p()
+    screen = user32.GetDC(None)
+    dc = gdi32.CreateCompatibleDC(screen)
+    bmp = gdi32.CreateDIBSection(screen, ctypes.byref(head), 0, ctypes.byref(bits), None, 0)
+    ctypes.memmove(bits, out.tobytes(), w * h * 4)
+    old = gdi32.SelectObject(dc, bmp)
+    ok = user32.UpdateLayeredWindow(hwnd, screen, ctypes.byref(wintypes.POINT(x, y)), ctypes.byref(wintypes.SIZE(w, h)), dc,
+                                    ctypes.byref(wintypes.POINT(0, 0)), 0, ctypes.byref(BLEND(0, 0, 255, 1)), 2)
+    gdi32.SelectObject(dc, old)
+    gdi32.DeleteObject(bmp)
+    gdi32.DeleteDC(dc)
+    user32.ReleaseDC(None, screen)
+    return bool(ok)
+
+
+# ---------- картинки комнат ----------
+def path_icon(mask, size):
+    """Плитка дороги с выходами NE, SE, SW, NW."""
+    s = size * 4
+    im = Image.new('RGBA', (s, s))
+    d = ImageDraw.Draw(im)
+    c, rx, ry = s / 2, s * .46, s * .40
+    ends = [(c + rx / 2, c - ry / 2), (c + rx / 2, c + ry / 2), (c - rx / 2, c + ry / 2), (c - rx / 2, c - ry / 2)]
+    for width, color in ((.26, '#d8b56a'), (.18, '#5a4523')):
+        for bit, (x, y) in enumerate(ends):
+            if mask & (1 << bit):
+                d.line([(c, c), (x, y)], fill=color, width=int(s * width))
+        d.ellipse([c - s * width / 2, c - s * width / 2, c + s * width / 2, c + s * width / 2], fill=color)
+    return im.resize((size, size), Image.LANCZOS)
+
+
+def card_icon(shot, spot, size):
+    """Рисунок карты прямо со снимка игры, вырезанный ромбом."""
+    w = shot.width
+    x, y, full = (v * w for v in spot)
+    a, b = full * .36, full * .31
+    card = shot.crop(tuple(int(v) for v in (x - a, y - b, x + a, y + b))).convert('RGBA')
+    card = card.resize((size, max(1, int(size * b / a))), Image.LANCZOS)
+    mw, mh = card.size
+    mask = Image.new('L', (mw * 3, mh * 3))
+    ImageDraw.Draw(mask).polygon([(mw * 1.5, 0), (mw * 3, mh * 1.5), (mw * 1.5, mh * 3), (0, mh * 1.5)], fill=255)
+    card.putalpha(mask.resize((mw, mh), Image.LANCZOS))
+    return card
+
+
+class Icons:
+    def __init__(self, fetch):
+        self.fetch, self.cache = fetch, {}
+
+    def get(self, path, size):
+        if not path:
+            return None
+        key = (path, int(size))
+        if key not in self.cache:
+            try:
+                im = Image.open(io.BytesIO(self.fetch(path))).convert('RGBA')
+                im = im.crop(im.getchannel('A').getbbox() or (0, 0, *im.size))
+                z = size / max(im.size)
+                im = im.resize((max(1, int(im.width * z)), max(1, int(im.height * z))), Image.LANCZOS)
+            except (OSError, ValueError):
+                return None
+            self.cache[key] = im
+        return self.cache[key]
+
+    def mark(self, m, size, shot=None):
+        """Значок хода: дорога, комната с сайта или карта со снимка."""
+        if m.get('mask'):
+            return path_icon(m['mask'], int(size))
+        return self.get(m.get('icon'), size) or (card_icon(shot, m['card'], int(size)) if m.get('card') and shot else None)
+
+
+def paste(im, icon, cx, cy):
+    if icon:
+        im.alpha_composite(icon, (max(0, int(cx - icon.width / 2)), max(0, int(cy - icon.height / 2))))
+
+
+# ---------- разметка на храме ----------
+def draw_board(plan, width, icons, shot):
+    """Возвращает (картинка, x, y) в пикселях окна игры или None."""
+    g = plan.get('geometry')
+    marks, route = plan.get('marks', []), plan.get('route', [])
+    if not g or not (marks or route):
+        return None
+    gx, gy, dx, dy = (g[k] * width for k in ('x', 'y', 'dx', 'dy'))
+    x0, y0 = int(gx - 9.6 * dx), max(0, int(gy - 1.9 * dy))
+    W, H, S = int(19.2 * dx), int(20 * dy), 2
+    im = Image.new('RGBA', (W * S, H * S))
+    d = ImageDraw.Draw(im)
+    spot = lambda i: ((gx + (i % 9 - i // 9) * dx - x0) * S, (gy + (i % 9 + i // 9) * dy - y0) * S)
+    rhomb = lambda x, y, k: [(x, y - dy * k * S), (x + dx * k * S, y), (x, y + dy * k * S), (x - dx * k * S, y)]
+
+    def outline(points, color, w, dash=0):
+        points = points + points[:1]
+        for (ax, ay), (bx, by) in zip(points, points[1:]):
+            n = dash or 1
+            for q in range(n):
+                t0, t1 = q / n, (q + (.55 if dash else 1)) / n
+                d.line([(ax + (bx - ax) * t0, ay + (by - ay) * t0), (ax + (bx - ax) * t1, ay + (by - ay) * t1)], fill=color, width=w)
+        if not dash:
+            for px, py in points:
+                d.ellipse([px - w / 2, py - w / 2, px + w / 2, py + w / 2], fill=color)
+
+    for i, filled in route:
+        x, y = spot(i)
+        d.polygon(rhomb(x, y, .8), fill=(63, 224, 192, 26 if filled else 48))
+        outline(rhomb(x, y, .8), TEAL, 3 if filled else 5, 0 if filled else 7)
+
+    future = plan.get('view') == 'goal'
+    glow = Image.new('RGBA', im.size)
+    if not future:
+        gd = ImageDraw.Draw(glow)
+        for m in marks:
+            gd.polygon(rhomb(*spot(m['i']), 1.0), fill=(108, 207, 255, 120) if m.get('up') else (255, 200, 70, 120))
+        im = Image.alpha_composite(glow.filter(ImageFilter.GaussianBlur(dx * .22)), im)
+        d = ImageDraw.Draw(im)
+    for m in marks:
+        x, y = spot(m['i'])
+        near = not future or m.get('n', 99) <= 6
+        color = BLUE if m.get('up') else GOLD if near else '#a98d4a'
+        if not m.get('up'):
+            d.polygon(rhomb(x, y, .88), fill=(24, 18, 9, 0 if m.get('ask') else 215 if not future else 175))
+        outline(rhomb(x, y, .88), color, 7 if not future else 5 if near else 3)
+        if not m.get('up'):
+            paste(im, icons.mark(m, dx * (1.15 if m.get('mask') else 1.0 if not future else .8) * S, shot), x, y)
+    for m in marks:  # номера и подписи поверх всех рамок
+        x, y = spot(m['i'])
+        near = not future or m.get('n', 99) <= 6
+        color = BLUE if m.get('up') else GOLD if near else '#c8ac68'
+        r = dx * (.29 if not future else .2) * S
+        x, ny = x - dx * .5 * S, y - dy * .5 * S  # на левой верхней грани, чтобы не спорить с подписью соседа
+        d.ellipse([x - r, ny - r, x + r, ny + r], fill=color, outline='#15100a', width=4)
+        if m.get('up'):
+            d.polygon([(x, ny - r * .5), (x + r * .5, ny + r * .35), (x - r * .5, ny + r * .35)], fill='#15100a')
+        else:
+            d.text((x, ny), '?' if m.get('ask') else str(m['n']), font=font(r * 1.35, True), fill='#1b1305', anchor='mm')
+        label = m.get('name') or ('Улучшить' if m.get('up') else '')
+        x = spot(m['i'])[0]
+        if label and not future and not m.get('mask'):
+            f = font(dx * .25 * S, True)
+            ly = y + dy * .98 * S
+            b = d.textbbox((x, ly), label, font=f, anchor='mm')
+            d.rounded_rectangle([b[0] - 12, b[1] - 6, b[2] + 12, b[3] + 8], 12, fill=(21, 16, 10, 235), outline=color, width=2)
+            d.text((x, ly), label, font=f, fill='#fff3d6', anchor='mm')
+    return im.resize((W, H), Image.LANCZOS), x0, y0
+
+
+def draw_targets(targets, w, h):
+    """Правка: рамки на всём, что можно нажать. Заливка почти невидимая, но мышь её чувствует."""
+    im = Image.new('RGBA', (w * 2, h * 2))
+    d = ImageDraw.Draw(im)
+    for t in targets:
+        x, y, size = (v * w * 2 for v in t['spot'])
+        if t['key'] == 'board':
+            a, b = size * .5 * .9, size * .5 * .9 * 6 / 7
+            shape = [(x, y - b), (x + a, y), (x, y + b), (x - a, y)]
+        else:
+            a = size * .46
+            shape = [(x - a, y - a), (x + a, y - a), (x + a, y + a), (x - a, y + a)]
+        color = (255, 122, 107, 255) if t.get('check') else (255, 211, 92, 90) if t.get('empty') else (255, 211, 92, 255)
+        d.polygon(shape, fill=(255, 211, 92, 12))
+        d.line(shape + shape[:1], fill=color, width=3 if t.get('empty') else 5, joint='curve')
+    return im.resize((w, h), Image.BILINEAR)
+
+
+# ---------- панель ----------
+class Sheet:
+    """Рисует панель сверху вниз и запоминает, где какие кнопки."""
+
+    def __init__(self, scale, icons, hover):
+        self.k, self.icons, self.hover = scale, icons, hover
+        self.w = int(400 * scale)
+        self.pad = int(12 * scale)
+        self.im = Image.new('RGBA', (self.w, int(1300 * scale)))
+        self.d = ImageDraw.Draw(self.im)
+        self.y = int(10 * scale)
+        self.hits = []
+
+    def px(self, v):
+        return int(v * self.k)
+
+    def wrap(self, text, f, width):
+        lines, line = [], ''
+        for word in text.split(' '):
+            probe = (line + ' ' + word).strip()
+            if line and self.d.textlength(probe, font=f) > width:
+                lines.append(line)
+                line = word
+            else:
+                line = probe
+        return lines + [line]
+
+    def text(self, text, color=TEXT, size=15, bold=False, icon=None, right='', number=None, command=None, plus=None):
+        k, f = self.px, font(self.px(size), bold)
+        x, box = self.pad + k(4), k(38) if (icon or number is not None or plus is not None) else 0
+        if number is not None or plus is not None:
+            x += k(26)
+        if icon:
+            x += k(44)
+        lines = self.wrap(text, f, self.w - self.pad - x - (k(44) if right else k(4)))
+        step = k(size * 1.4)
+        h = max(box, step * len(lines) + k(4))
+        top, mid = self.y, self.y + h / 2
+        if command:
+            hot = self.hover == command
+            self.d.rounded_rectangle([self.pad, top, self.w - self.pad, top + h], k(6), fill=(90, 70, 30, 150) if hot else (60, 48, 26, 90))
+            self.hits.append(((self.pad, top, self.w - self.pad, top + h), command))
+        if number is not None or plus is not None:
+            cx, r = self.pad + k(15), k(11)
+            self.d.ellipse([cx - r, mid - r, cx + r, mid + r], fill=GOLD if plus is None else None, outline=GOLD, width=k(1.5))
+            self.d.text((cx, mid), str(number) if plus is None else plus, font=font(k(14), True), fill='#1b1305' if plus is None else GOLD, anchor='mm')
+        if icon:
+            paste(self.im, icon, x - k(24), mid)
+        for n, line in enumerate(lines):
+            self.d.text((x, mid + (n - (len(lines) - 1) / 2) * step), line, font=f, fill=color, anchor='lm')
+        if right:
+            self.d.text((self.w - self.pad - k(8), mid), right, font=font(k(14), True), fill=DIM, anchor='rm')
+        self.y += h + k(3)
+
+    def buttons(self, items, h=34):
+        """items: (подпись, команда, стиль, значок); стиль: '', 'on', 'main'."""
+        k = self.px
+        f = [font(k(15), style != '') for _, _, style, _ in items]
+        need = [self.d.textlength(t, font=ff) + k(20) + (k(28) if icon else 0) for (t, _, _, icon), ff in zip(items, f)]
+        gap = k(5)
+        extra = (self.w - 2 * self.pad - gap * (len(items) - 1) - sum(need)) / len(items)
+        x = self.pad
+        for (label, command, style, icon), n, ff in zip(items, need, f):
+            w, hot = n + extra, self.hover == command
+            fill = {'': '#2b2214', 'on': '#5a4518', 'main': '#d9a93a'}[style]
+            if hot:
+                fill = {'': '#41331c', 'on': '#6b531f', 'main': '#f0c254'}[style]
+            self.d.rounded_rectangle([x, self.y, x + w, self.y + k(h)], k(7), fill=fill,
+                                     outline=GOLD if style == 'on' else '#57462a' if not style else None, width=max(1, k(1.2)))
+            tw = n - k(20)
+            tx, mid = x + (w - tw) / 2, self.y + k(h) / 2
+            if icon:
+                paste(self.im, icon, tx + k(12), mid)
+                tx += k(28)
+            self.d.text((tx, mid), label, font=ff, fill='#1b1305' if style == 'main' else '#fff3d6' if style else TEXT, anchor='lm')
+            self.hits.append(((x, self.y, x + w, self.y + k(h)), command))
+            x += w + gap
+        self.y += k(h) + k(5)
+
+    def tiles(self, items, columns=8):
+        """Сетка картинок-кнопок: (команда, картинка, выбрана)."""
+        k, gap = self.px, self.px(4)
+        size = (self.w - 2 * self.pad - gap * (columns - 1)) / columns
+        for n, (command, icon, on) in enumerate(items):
+            x, y = self.pad + n % columns * (size + gap), self.y + n // columns * (size + gap)
+            hot = self.hover == command
+            self.d.rounded_rectangle([x, y, x + size, y + size], k(6), fill='#5a4518' if on else '#41331c' if hot else '#241c11',
+                                     outline=GOLD if on or hot else '#4a3c22', width=max(1, k(1.2)))
+            paste(self.im, icon, x + size / 2, y + size / 2)
+            self.hits.append(((x, y, x + size, y + size), command))
+        self.y += int(-(-len(items) // columns) * (size + gap)) + k(3)
+
+    def picture(self, title, shot, spot):
+        """Кусочек снимка, о котором идёт речь, и вопрос рядом."""
+        k, side = self.px, self.px(96)
+        if shot and spot:
+            x, y, r = spot[0] * shot.width, spot[1] * shot.width, spot[2] * shot.width / 2
+            self.im.paste(shot.crop(tuple(int(v) for v in (x - r, y - r, x + r, y + r))).resize((side, side), Image.LANCZOS), (self.pad, self.y))
+            self.d.rectangle([self.pad, self.y, self.pad + side, self.y + side], outline='#8a6d33', width=k(1.5))
+        f = font(k(17), True)
+        lines = self.wrap(title, f, self.w - side - 3 * self.pad)
+        for n, line in enumerate(lines):
+            self.d.text((self.pad * 2 + side, self.y + side / 2 + (n - (len(lines) - 1) / 2) * k(24)), line, font=f, fill='#fff3d6', anchor='lm')
+        self.y += side + k(8)
+
+    def head(self, title, icon, close):
+        k = self.px
+        x = self.pad + k(4)
+        if icon:
+            paste(self.im, icon, x + k(14), self.y + k(17))
+            x += k(36)
+        self.d.text((x, self.y + k(17)), title, font=font(k(20), True), fill=GOLD, anchor='lm')
+        cx, cy, r = self.w - self.pad - k(12), self.y + k(17), k(5)
+        color = '#ffffff' if self.hover == close else DIM
+        self.d.line([cx - r, cy - r, cx + r, cy + r], fill=color, width=k(2))
+        self.d.line([cx - r, cy + r, cx + r, cy - r], fill=color, width=k(2))
+        self.hits.append(((cx - k(14), cy - k(14), cx + k(14), cy + k(14)), close))
+        self.grip = (0, 0, cx - k(16), self.y + k(34))
+        self.y += k(40)
+
+    def line(self):
+        self.d.line([self.pad, self.y + self.px(2), self.w - self.pad, self.y + self.px(2)], fill='#4a3c22', width=1)
+        self.y += self.px(8)
+
+    def done(self):
+        h = self.y + self.px(7)
+        back = Image.new('RGBA', (self.w * 2, h * 2))
+        ImageDraw.Draw(back).rounded_rectangle([2, 2, self.w * 2 - 3, h * 2 - 3], self.px(24), fill=(20, 15, 9, 240), outline='#8a6d33', width=4)
+        back = back.resize((self.w, h), Image.LANCZOS)
+        back.alpha_composite(self.im.crop((0, 0, self.w, h)))
+        return back
