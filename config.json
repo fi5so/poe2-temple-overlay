@@ -4,6 +4,7 @@
   "mode": "",
   "list": true,
   "auto": false,
+  "buttons": false,
   "size": 100,
   "updates": true,
   "panel": [490, 40],

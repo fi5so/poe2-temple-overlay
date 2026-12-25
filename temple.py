@@ -2,7 +2,7 @@
 
 Программа только смотрит на экран. В игру она ничего не нажимает и память не читает.
 """
-import atexit, ctypes, hashlib, io, json, mimetypes, os, queue, re, struct, subprocess, sys, threading, time
+import atexit, base64, ctypes, hashlib, io, json, mimetypes, os, queue, re, struct, subprocess, sys, threading, time, zlib
 import urllib.error, urllib.request, webbrowser
 from ctypes import wintypes
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -21,7 +21,7 @@ import lang
 import look
 from lang import tr
 
-VERSION = '1.2.2'
+VERSION = '1.2.3'
 
 CODE = Path(__file__).resolve().parent  # файлы программы; в exe это временная папка
 HERE = CODE                             # настройки, сохранённый сайт и прогресс
@@ -44,7 +44,7 @@ ORIGIN = f'http://127.0.0.1:{PORT}'
 
 def save(**changes):
     CFG.update(changes)
-    keep = ('keys', 'language', 'mode', 'list', 'auto', 'size', 'updates', 'panel')
+    keep = ('keys', 'language', 'mode', 'list', 'auto', 'buttons', 'size', 'updates', 'panel')
     MINE.write_text(json.dumps({k: CFG[k] for k in keep}, ensure_ascii=False, indent=2), encoding='utf-8')
 
 
@@ -481,6 +481,9 @@ class Overlay:
         self.browser, self.browser_at, self.seen_game = None, 0, None
         self.board_key = self.picker_key = None
         self.console, self.before, self.base, self.scanned, self.tries = False, None, None, 0, 0  # авторежим
+        self.finished = False       # забег пройден, но храм ещё не закрыт
+        self.all_set = False        # карт в руке не осталось
+        self.odd, self.asked = 0, 0
         self.lit, self.hover_y = set(), None    # подсвеченные клетки наград и где был курсор на прошлом снимке
         self.placed = []            # клетки плана, где комната уже стоит
         self.opened, self.tab, self.setup_spot, self.note, self.update = None, 'general', None, None, None
@@ -573,6 +576,9 @@ class Overlay:
             self.references, self.placed, self.base, self.scanned = [], [], None, time.time()
             if error:
                 return self.say(error, 'error')
+            self.finished = self.all_set = False
+            if is_console(shot['image']) and not is_building(part(shot['image'], *BUTTON)) and time.time() - self.asked > 10:
+                return self.temple_is_open()  # повторное нажатие сразу после этого всё равно прочитает храм
             self.waiting = not clients  # снимок уже есть, прочитаем его, как только расчёт запустится
             self.say('Запускаюсь, пара секунд…' if self.waiting else READING, 'info', 45)
             if self.waiting:
@@ -581,6 +587,12 @@ class Overlay:
         elif not self.on_screen:
             return self.say(f"Открой консоль храма и нажми {CFG['keys']['scan']}.")
         send(name)
+
+    def temple_is_open(self):
+        self.finished, self.on_screen, self.asked = True, False, time.time()
+        if shot['image']:
+            keep_sample('open')
+        self.say(OPEN, 'info', 12)
 
     def report(self, data):
         self.plan = data
@@ -596,6 +608,8 @@ class Overlay:
             if self.fresh:  # ответ на снимок: показываем план, пока этот храм на экране
                 self.fresh, self.mode_due = False, True
                 self.remember()
+                if (data.get('message') or '').startswith('Карт больше нет'):  # всё уже поставлено, старые метки не нужны
+                    self.all_set, self.placed = True, [m['i'] for m in data.get('marks', []) if not m.get('up')]
                 self.on_screen = bool(self.references) and data.get('level') != 'error'
         now = data.get('mode')
         if self.mode_due and now and not data.get('edit') and not data.get('pick'):
@@ -673,11 +687,21 @@ class Overlay:
         if not CFG['auto'] or not all(getattr(g, 'secret', True) for g in (self.board, self.panel, self.picker, self.setup)):
             return  # на старой Windows наши метки попали бы в снимок
         if image is None:
-            self.console, self.before, self.tries, self.lit = False, None, 0, set()
+            self.console, self.before, self.tries, self.lit, self.odd = False, None, 0, set(), 0
             return
         if self.opened or self.waiting or self.fresh or p.get('loading') or p.get('edit') or p.get('pick'):
             self.before = None
             return
+        if not is_building(part(image, *BUTTON)):
+            self.odd += 1
+            if self.odd == 2:  # забег пройден, храм ждёт закрытия
+                shot.update(image=image)
+                self.temple_is_open()
+            self.before, self.console = None, True
+            return
+        self.odd = 0
+        if self.finished:
+            self.finished = self.console = self.on_screen = False  # закрыли: читаем новый ход
         now = [part(image, ('left', 290, 440, 470, 1170), (32, 64)), part(image, ('center', 1235, 1365, 1345, 1400), (44, 14))]
         g = p.get('geometry')
         left, top, *_ = game_rect(in_front() or game())
@@ -712,6 +736,8 @@ class Overlay:
             return self.auto_scan()  # ход сыгран или пропущен: счётчик внизу другой
         w = image.size[0]
         u, v = (x / w - g['x']) / g['dx'], (y / w - g['y']) / g['dy']
+        if self.all_set:
+            return
         if self.covered:  # подсказка игры закрывала клетки: ждём, пока курсор уйдёт с храма
             if not (abs(u) <= 9.5 and -1.5 <= v <= 17.5) and any(apart(a, b) > 6 for a, b in zip(now[2:], self.base[2:])):
                 self.auto_scan()
@@ -775,17 +801,44 @@ class Overlay:
             if h and self.on_screen:
                 if self.temple_open(h):
                     self.lost = None
+                    self.stale(game_rect(h))
                 elif self.lost is None:
                     self.lost = time.time()
                 elif time.time() - self.lost > 30:
                     self.on_screen = False  # храм закрыт: план вернёт только новый снимок
                     if self.plan.get('edit') or self.plan.get('pick'):
                         send('cancel')
+            elif h and self.finished and not CFG['auto']:
+                self.closed(game_rect(h))
             self.guard()
             self.draw()
         except (OSError, win32gui.error):
             pass
         self.root.after(250, self.watch)
+
+    def stale(self, rect):
+        """План на экране ещё к месту? После забега или нового хода его прячем. Ждём секунду: кнопку могла закрыть подсказка."""
+        if CFG['auto'] or self.fresh or not shot['image']:
+            return
+        run = not is_building(piece(rect, *BUTTON))
+        played = apart(piece(rect, *COUNTER), part(shot['image'], *COUNTER)) > .6
+        self.odd = self.odd + 1 if run or played else 0
+        if self.odd >= 4:
+            self.odd, self.on_screen = 0, False
+            if run:
+                self.temple_is_open()
+                self.asked = 0
+            else:
+                self.say(f"Новый ход: нажми {CFG['keys']['scan']}.")
+
+    def closed(self, rect):
+        """Ждём, пока храм закроют, чтобы напомнить про следующий ход."""
+        sides = (('center', 870, 2, 1110, 78), ('center', 1450, 2, 1690, 78))
+        shown = max(similar(piece(rect, b, (24, 10)), f) for b, f in zip(sides, FRAME)) > .85
+        self.odd = self.odd + 1 if shown and is_building(piece(rect, *BUTTON)) else 0
+        if self.odd >= 3:
+            self.odd, self.finished = 0, False
+            self.say(f"Храм закрыт. Нажми {CFG['keys']['scan']}, посчитаю следующий ход.")
 
     def guard(self):
         """Фоновый расчёт держим живым; игру закрыли, и программа закрывается за ней."""
@@ -1014,12 +1067,12 @@ def small(image):
     return image.convert('L').resize((32, 32))
 
 
-def keep_sample():
-    """В авторежиме складываем последние снимки наград на этом компьютере: по ним можно проверить, верно ли прочитано."""
+def keep_sample(kind='rewards'):
+    """Складываем последние снимки редких экранов на этом компьютере: по ним можно проверить, верно ли прочитано."""
     folder = HERE / 'samples'
     folder.mkdir(exist_ok=True)
-    shot['image'].save(folder / time.strftime('rewards-%m%d-%H%M%S.jpg'), quality=92)
-    for old in sorted(folder.glob('rewards-*.jpg'))[:-30]:
+    shot['image'].save(folder / time.strftime(kind + '-%m%d-%H%M%S.jpg'), quality=92)
+    for old in sorted(folder.glob(kind + '-*.jpg'))[:-30]:
         old.unlink()
 
 
@@ -1057,6 +1110,54 @@ def is_console(image):
     """Верх окна игры с рамкой консоли? У открытой консоли совпадение около 1, у остальных экранов ниже 0.4."""
     boxes = (('center', 870, 2, 1110, 78), ('center', 1450, 2, 1690, 78))
     return max(similar(part(image, b, (24, 10)), f) for b, f in zip(boxes, FRAME)) > .85
+
+
+# Нижняя кнопка консоли, пока храм строится: «Place a Room» и «Run Temple». После забега там «Close Temple»:
+# храм ещё открыт, и подсказки к следующему ходу появятся только после закрытия.
+BUTTON = ('center', 1070, 1292, 1490, 1346), (105, 14)
+BUILDING = [Image.frombytes('L', BUTTON[1], zlib.decompress(base64.b64decode(h))) for h in (
+    'eNpNlP1PHEUYx3+z5W5v32Z2dnd2dmff7xAD2kPe305ehJMQesUI0lpprdE0kSqIUKq2QCXYNqVNJDGNURN/8M/0mdk94rO795KdmU++z8u3F/kDZlWp1Wqqqmm6DEOGCY'
+    'EQwhCWZRFCbNt2IFwZ8AP+ExEWxgiLD4TMYmtxjK6pKpxbq5oDPupluDnlK5eUEiAQcAvCJcQuEbQIYLmCJWjFMguJKLYXOE3XNE2tsqkmZikfn7PVSx1SBCqFYIEghQ5B'
+    '8TzmsW54ELRQ5thyGfDEpoImnkKappLZcZ4OXTMUVWLgJb4kYGIZQBA3cVzbSSI3YJwHQcADn4dhGPGQUp/SLCTUxX5ELIfAJoxKGtylMl2vKcZ7w/2JqRpdjtAvPjD59n'
+    'Cv1XmeEhcvrBF3dP+rvaOtl4+2/DgOljf8JIn6z3YPp933v99+tOnSzd0HB336jTFM+JbVTSRABUuoqpnpu7N9ACqKgq0iCZAGfWd79PX87xal5ORPmp23WHJ3/U19KM2y'
+    '8PSvNMuz6I/21+eN11M0Pr3+2Q/MXjy39y8s89N/3aJFLFE5qQo0qXpjsLdONJkvqLkorKy6Y97fnv/8g5eO5177+beZD5+yNOXLf3+5GufZ2NHFR2mjnr76+O6t5VOWsI'
+    'WzF5PUt5+1vvtn1jt+k9iyaLasmiyZaWpG4x0e2j2K7G7ZduIxEKrdedBvTp0YyNh4+GRn+rnHubvw68hEnIVbP50cRnkWnx5ejLfOGKfTR8dz2DEft+6tPlldepjJ/MBJ'
+    '8jjob6WqVNSwlTD9SqVSLSepVhPvDaN6+3aPOvmLN5zv+dGz4cc307zdfpoOxnHfQePtF6NREh63Jk6GdlfC9P7izH5Gx3byb/DBj8bBSK07Q6qqQFQrPZWrFbeZBhoo+t'
+    '/Aih5HaGnFMUe+WL4+3vHISrtxc3NlZuJOZy7gU58kQWc1CrNbi3T63uDq+o1Jl4ysd5Z5fcOrD6hL80jokSzQIxVVrupBkjD1CjBKqeUkYWyaFsEGhob1KHE9l/kBdxnj'
+    'IWdhxALob8/nXhBAhzuwwnahwqaFTAsSX7aAnCJhDorylupnabTWJqrRDSTthMhawnYKQ0k9oAQ8ikIeRnCFURyLbw5UGKrAh+EFo3BEB9gwHcKSMOo6EViDYrXXopzS5h'
+    'jWpClI94FFAkBthzqgAy4mpjROoihJgJAmUZLmqWCFBY77EABzSxO0y75GXVUqHms6NKW9gwhSVhqHKTiO6zEwHOrxggJHphlcjTzL6nmW5/W8nqVimqD7ColB4EMuffAk'
+    '1xb+IA2idFkdD/bS7D+pnMa2',
+    'eNo9lGlvG1UUhn8AH9Ikje2xx2N7NnvGs6+2Z/c4XtOYRrGylDaoxUkVFBE1qAK1aVMCTVsgKFEITShCFaJCIOAT/49zx4QjXcvSeO7j95z3PdwsIadSWDaH5wmigKpYLJ'
+    'agSJKiaZphy+VyheN4vloVRElWFFVVNTiKIkuiKFR5nucq6CeVMssyNEmS8C5cgW4iCBzPZbFUSsrPcvic7pFZnEgoCQIIFM1AsRNEFRVAgKKq+v8FNEUCFsAQDQ5XZtFr'
+    'DEWRiFdMcEQez1K+fj1PF5xWcUKZIEAEIkDxVzqgFEAYpmnZdq1WS45tWaahaZoigzQBqgrSKkgXm/Bo4CFtgCq2nAJtqTNpPKFQFIgACGJMmiUIUkVSZFUzzJpl1x3XcT'
+    '0v8AI/9MLAcxynYQNZNyRNViVFkESkjQMctDtRh7SBqlxqRrVkahZHUwEpbAV1ABgTJQJ/97uHD5R7J4G5u9/6KnLax5t+8/Dl5TfHH188/7L5eS9wl+6b26f7O8PLobh4'
+    '/uSxCPqFBIauqLAsTVOohfh1Wo75WYIkk6lzvCjLQjIRAbolV9d+qv21uPJzzb7/Reuf87Z/NG711m68u7ey+vfyqP3H0yA4O7E/ehu9W/o9NqM/o1iVUaErksly5f86iM'
+    '9UDK6cLqJ+oamLIhouFDKXpsurF92XwcqZ42zuD148f9052OoM+oPLje7otyefDn/4ZXHlzYl39/XNZ/2387X4171t3dA1XZMTiyRjQ15kaLowUxEKpcxcJnF3niiWkCtL'
+    'iSWAzS5cHByUh680fW2vc+g9/fbxh61Ot3d6q7P04+3bNz979Ghv44WzfrLoeucNwT5vdTl0MU0hyyVRIfI5sDeGpaYKEZ2fnk2lUuk0hmXxHI7jROIMGsZJDw7LD8feUd'
+    'PYWo2fuc7em1EYt1pfr8Y3zt4ffPBg/vtPolf+6EhTndMgjI/rtsCw9MTXCIHnsEwmnUrNzc28h+k0cW0OKNkcPMDzkCQSJZUBY3Dl+U1D2hr1x+P1Rnen57p3+kEUdXbX'
+    'woXd8cbaprc0724Nh9ue4u/cutMery/zbJlB7UhgRB4ilMUy6XT6+jRBUfjUNIZkoMheUcDiKKg8B4k0Fd2y6rVGHLkN1/MDsHfY9HzPdcDgrmWbqmVoaLhgsySzEBE68U'
+    'DxajWkr03lGbo4WiCIZHGgpUCjsILJwXiiIMq6aem6ZVuQmTAKvSAKwiAMm60oDEPfD1zPqdchuibsCVlGSwKMXeXhfzJJXEsTWfhgucRimN7IEiQMEJ6QJAOcqqhomiRp'
+    'kmrX65DURsPxm3EYtdtxM263YnAEfEZREIWgD6Q5DUTTVU0zDFVCXmMZCqkCEqjKZ+taJkdnK0YWjMYitYnZIE2aacuKaZieWYN1AL0KO935bmfY73b7/V6/PxgsdtudTg'
+    '++InGg0HXqZt2vmbBxRQg9y3JJG2lkwAKmVzDmXwwcL/0=')]
+COUNTER = ('center', 1235, 1365, 1345, 1400), (44, 14)
+OPEN = 'Храм ещё открыт. Закрой его кнопкой внизу, и я посчитаю следующий ход.'
+
+
+def piece(rect, box, size):
+    """То же, что part, но прямо с экрана: снимаем только нужное место."""
+    side, x0, y0, x1, y1 = box
+    w, k = rect[2] - rect[0], (rect[3] - rect[1]) / 1440
+    zero = rect[0] + {'center': w / 2 - 1280 * k, 'left': 0, 'right': w - 2560 * k}[side]
+    return grab(*(round(v) for v in (zero + x0 * k, rect[1] + y0 * k, zero + x1 * k, rect[1] + y1 * k))).convert('L').resize(size)
+
+
+def is_building(button):
+    """Надпись знаем только английскую. Пока ни разу её не видели (игра на другом языке), судить не берёмся."""
+    if max(similar(button, b) for b in BUILDING) > .8:
+        if not CFG['buttons']:
+            save(buttons=True)
+        return True
+    return not CFG['buttons']
 
 
 def apart(a, b):
