@@ -23,7 +23,7 @@ import look
 import medallions
 from lang import tr
 
-VERSION = '1.6.3'
+VERSION = '1.6.4'
 NAME = 'Temple Builder Overlay'
 
 CODE = Path(__file__).resolve().parent  # файлы программы; в exe это временная папка
@@ -50,7 +50,7 @@ ORIGIN = f'http://127.0.0.1:{PORT}'
 
 def save(**changes):
     CFG.update(changes)
-    keep = ('keys', 'language', 'mode', 'list', 'names', 'count', 'crystals', 'light', 'gems', 'auto', 'tray', 'with_game', 'size', 'updates', 'stream', 'panel', 'bag')
+    keep = ('keys', 'language', 'mode', 'list', 'names', 'count', 'crystals', 'light', 'gems', 'tray', 'with_game', 'size', 'updates', 'stream', 'panel', 'bag')
     MINE.write_text(json.dumps({k: CFG[k] for k in keep}, ensure_ascii=False, indent=2), encoding='utf-8')
 
 
@@ -501,8 +501,14 @@ def in_front():
     return h if win32gui.GetWindowText(f) in CFG['friends'] else None
 
 
+def auto():
+    """Программа сама читает храм. На старой Windows наши окна попали бы в снимок, там остаётся клавиша."""
+    return all(getattr(g, 'secret', True) for g in Glass.all)
+
+
 class Glass:
     """Прозрачное окно поверх игры, которое показывает готовую картинку и никогда не берёт фокус."""
+    all = []
 
     def __init__(self, root, clicks):
         self.win = tk.Toplevel(root)
@@ -515,6 +521,7 @@ class Glass:
         for h in (self.hwnd, self.win.winfo_id()):
             never_activate(h)
         self.shown, self.spot, self.size = False, None, None
+        Glass.all.append(self)
 
     def show(self, image, x, y):
         if image.size != self.size or (x, y) != self.spot:
@@ -828,7 +835,7 @@ class Overlay:
 
     def temple_is_open(self):
         self.finished, self.on_screen, self.asked = True, False, time.time()
-        if shot['image'] and CFG['auto']:
+        if shot['image'] and SAMPLES:
             keep_sample('open')
         self.say(KEEP if self.key_due else OPEN, 'warn' if self.key_due else 'info', 12)
 
@@ -857,9 +864,9 @@ class Overlay:
             self.say(READING, 'info', 45)
             return send('scan')
         if data.get('done'):
-            self.say(data.get('message', ''), data.get('level', 'info'))
+            self.say(data.get('message', '').replace(' и сними ещё раз.', '.' if auto() else ' и сними ещё раз.'), data.get('level', 'info'))
             self.covered = (data.get('message') or '').startswith('Подсказка')
-            if CFG['auto'] and data.get('rewards'):
+            if SAMPLES and data.get('rewards'):
                 keep_sample()
             if self.fresh:  # ответ на снимок: показываем план, пока этот храм на экране
                 self.fresh, self.mode_due = False, True
@@ -889,8 +896,6 @@ class Overlay:
             tray_name()
         elif what == 'list':
             save(list=not CFG['list'])
-        elif what == 'auto':
-            save(auto=not CFG['auto'])
             self.console, self.before, self.placed, self.tries = False, None, [], 0
         elif what in ('tray', 'with_game', 'names', 'count'):
             save(**{what: not CFG[what]})
@@ -963,7 +968,7 @@ class Overlay:
     def look(self, image, cursor):
         """Сами решаем, когда читать храм: консоль открыли, пришла новая рука, поставили не то, выбрали награду."""
         p = self.plan
-        if not CFG['auto'] or not all(getattr(g, 'secret', True) for g in (self.board, self.panel, self.picker, self.setup, self.pouch)):
+        if not auto():
             return  # на старой Windows наши метки попали бы в снимок
         if image is None:
             self.console, self.before, self.tries, self.lit, self.odd = False, None, 0, set(), 0
@@ -1064,7 +1069,7 @@ class Overlay:
     def ready(self):
         """Все комнаты этого хода стоят."""
         rooms = [m['i'] for m in self.plan.get('marks', []) if not m.get('up')]
-        return bool(CFG['auto'] and rooms and self.plan.get('view') != 'goal' and not self.plan.get('rewards') and set(rooms) <= set(self.placed))
+        return bool(auto() and rooms and self.plan.get('view') != 'goal' and not self.plan.get('rewards') and set(rooms) <= set(self.placed))
 
     # ---------- открыт ли храм: сравниваем кусочки экрана со снимком ----------
     def remember(self):
@@ -1107,9 +1112,9 @@ class Overlay:
                     self.on_screen = False  # храм закрыт: план вернёт только новый снимок
                     if self.plan.get('edit') or self.plan.get('pick'):
                         send('cancel')
-            elif h and self.key_due and not CFG['auto']:
+            elif h and self.key_due and not auto():
                 self.remind(game_rect(h))
-            elif h and self.finished and not CFG['auto']:
+            elif h and self.finished and not auto():
                 self.closed(game_rect(h))
             self.guard()
             self.draw()
@@ -1119,7 +1124,7 @@ class Overlay:
 
     def stale(self, rect):
         """План на экране ещё к месту? После забега или нового хода его прячем. Ждём секунду: кнопку могла закрыть подсказка."""
-        if CFG['auto'] or self.fresh or not shot['image']:
+        if auto() or self.fresh or not shot['image']:
             return
         run = not is_building(piece(rect, *BUTTON))
         played = apart(piece(rect, *COUNTER), part(shot['image'], *COUNTER)) > .6
@@ -1135,7 +1140,7 @@ class Overlay:
     @staticmethod
     def key_text(start):
         """Напоминание про ключ. В авторежиме клавиша не нужна: награды читаются сами."""
-        return f"{start} Наведи на неё курсор{'' if CFG['auto'] else ' и нажми ' + CFG['keys']['scan']}: покажу, куда поставить."
+        return f"{start} Наведи на неё курсор{'' if auto() else ' и нажми ' + CFG['keys']['scan']}: покажу, куда поставить."
 
     def remind(self, rect):
         """Консоль открыли посреди забега, а ключ ещё не забран: напоминаем, пока награды не прочитаны."""
@@ -1283,7 +1288,7 @@ class Overlay:
         x = rect[0] + max(0, min(int(CFG['panel'][0] * k), rect[2] - rect[0] - 150))
         y = rect[1] + max(0, min(int(CFG['panel'][1] * k), rect[3] - rect[1] - 60))
         p = {k: v for k, v in self.plan.items() if k not in ('geometry', 'route', 'rooms', 'message', 'level', 'done')} if temple else None
-        key = json.dumps([p, self.key_due, self.toast and self.toast[:2], self.panel.hover, self.target, CFG['keys'], CFG['size'], self.placed, self.pouch_open, CFG['auto'], lang.language, rect, x, y])
+        key = json.dumps([p, self.key_due, self.toast and self.toast[:2], self.panel.hover, self.target, CFG['keys'], CFG['size'], self.placed, self.pouch_open, auto(), lang.language, rect, x, y])
         if key == self.panel.key and self.panel.shown:
             return
         self.panel.key = key
@@ -1310,7 +1315,7 @@ class Overlay:
         elif p.get('loading'):
             s.text(tr('Считаю ход…'), look.DIM)
         elif p.get('guided'):
-            s.text(tr('Забег идёт. Вернёшься, открой храм.' if CFG['auto'] else f"Забег идёт. Вернёшься, открой храм и нажми {CFG['keys']['scan']}."), look.DIM)
+            s.text(tr('Забег идёт. Вернёшься, открой храм.' if auto() else f"Забег идёт. Вернёшься, открой храм и нажми {CFG['keys']['scan']}."), look.DIM)
         elif self.again and p.get('view') == 'plan' and p.get('mode') != 'clean' and not p.get('rewards') and not [m for m in p.get('marks', []) if not m.get('up')]:
             s.text(tr('Больше ставить нечего. Осталось нажать медальоны, потом с зажатым Ctrl Run Temple.' if p.get('medals') else 'Больше ставить нечего. Зажми Ctrl и жми Run Temple.'), look.GREEN, 17, True)
         elif self.ready():
@@ -1339,7 +1344,7 @@ class Overlay:
             if self.again and r['text'].startswith('Skip this hand'):
                 continue  # про это уже сказано сверху
             n = tone(r)
-            s.text(tr(r['text'].replace(', и сними храм ещё раз', '') if CFG['auto'] else r['text']), (look.TEXT, look.WARN, look.GREEN, look.BAN)[n],
+            s.text(tr(r['text'].replace(', и сними храм ещё раз', '') if auto() else r['text']), (look.TEXT, look.WARN, look.GREEN, look.BAN)[n],
                    15 if n > 1 else 14, n > 1, icon=icon(r.get('icon'), 30), ban=n == 3)
         if self.key_due and p.get('view') != 'goal':
             s.line()
@@ -1391,8 +1396,6 @@ class Overlay:
             s.buttons([(t, f'set:lang:{k}', 'on' if lang.language == k else '', None) for k, t in (('ru', 'Русский'), ('en', 'English'))])
             s.text(tr('Размер панели'), look.DIM, 14)
             s.buttons([(f'{n}%', f'set:size:{n}', 'on' if CFG['size'] == n else '', None) for n in (85, 100, 115, 130)])
-            s.check(tr('Авторежим (тест)'), 'set:auto', CFG['auto'])
-            s.text(tr('Сам читает храм, когда открыта консоль, и говорит, когда жать Run Temple.'), look.DIM, 13)
             s.check(tr('Список ходов рядом с храмом'), 'set:list', CFG['list'])
             s.check(tr('Номера комнат на храме'), 'set:names', CFG['names'])
             s.check(tr('Счётчик кристаллов на экране'), 'set:count', CFG['count'])
@@ -1480,6 +1483,9 @@ READING = 'Читаю храм…'
 
 def small(image):
     return image.convert('L').resize((32, 32))
+
+
+SAMPLES = False  # снимки на диск: только для проверки распознавания, у игроков ничего не сохраняем
 
 
 def keep_sample(kind='rewards'):
@@ -1596,7 +1602,7 @@ def eyes():
     while True:
         time.sleep(.45)
         try:
-            h = in_front() if CFG['auto'] else None
+            h = in_front() if auto() else None
             if h:
                 rect = game_rect(h)
                 # рамка вся в верхних 78 точках, остальное окно пока не снимаем

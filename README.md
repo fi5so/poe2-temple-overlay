@@ -4,7 +4,7 @@
 
 **English** · [Русский](README.ru.md)
 
-An in-game overlay for the Vaal temple in Path of Exile 2. Press a key: it takes a screenshot of the temple console, works out the best turn and draws right on the tiles which room goes where.
+An in-game overlay for the Vaal temple in Path of Exile 2. Open the temple console: the overlay reads it by itself, works out the best turn and draws right on the tiles which room goes where.
 
 **[Download TempleOverlay.exe](https://github.com/fi5so/poe2-temple-overlay/releases/latest/download/TempleOverlay.exe)** · [all versions](https://github.com/fi5so/poe2-temple-overlay/releases)
 
@@ -31,11 +31,11 @@ An in-game overlay for the Vaal temple in Path of Exile 2. Press a key: it takes
 You need Windows 10/11, Chrome or Edge, and an internet connection at least for the first start. Set the game to borderless windowed mode.
 
 1. Download and run `TempleOverlay.exe`, there is nothing to install. The file is not signed, so Windows may warn you: "More info" → "Run anyway". A small sign appears at the top of the screen for a few seconds, and a chest icon near the clock.
-2. In the game, open the temple console, move the cursor off the temple and press **F7**.
-3. Place the rooms by number, use the marked medallions and run the temple. If you have used the Sacrifice Room card, press **F7** once more: a tile is free now.
-4. After the run, close the temple with the red button at the bottom of the console. When you get new cards, press **F7** again.
+2. In the game, open the temple console and move the cursor off the temple. The plan appears by itself in a couple of seconds.
+3. Place the rooms by number, use the marked medallions and run the temple. The overlay ticks off what you have placed, looks for more moves and tells you when to press Run Temple.
+4. After the run, close the temple with the red button at the bottom of the console. The next turn is read by itself too.
 
-There is no plan on the screen until you press F7. It stays while the console is open, then disappears by itself.
+The plan stays while the console is open, then disappears. The overlay reads the temple again when all rooms are placed, when your hand changes and when you use or discard a medallion. For that, move the cursor off the temple and the medallions. If something looks wrong, press **F7** to read the temple again.
 
 ## What the marks mean
 
@@ -56,7 +56,7 @@ There is no plan on the screen until you press F7. It stays while the console is
 
 | Key | What it does |
 |---|---|
-| F7 | read the temple and plan the turn (new cards = the last turn was played as planned) |
+| F7 | read the temple again by hand (new cards = the last turn was played as planned) |
 | F8 | medallions: which to take, which to skip and what to do with the rest. Works during a run too |
 | F6 | hide or show the plan |
 | Ctrl+F7 | the main button of the turn, such as "Rerolled in game" |
@@ -70,7 +70,7 @@ You can change the hotkeys in the settings. They work only while the game is in 
 
 - **Build temple**: the usual mode, grows the temple for loot.
 - **Smithies**: builds high-tier Smithies.
-- **Atziri run**: the shortest way to the boss. After killing the Architect you must take the Royal Access card in the console, it is the key to Atziri: hover it and press F7 to see where to place it.
+- **Atziri run**: the shortest way to the boss. After killing the Architect you must take the Royal Access card in the console, it is the key to Atziri: hover it to see where to place it.
 - **Clear for the Snake**: crosses out the rooms that block the Snake, leads a path to the vaults in the way and switches to "Build temple" by itself once there is room. Do not place new rooms in this mode.
 
 ![Clear for the Snake](docs/clean.en.jpg)
@@ -79,24 +79,23 @@ You can change the hotkeys in the settings. They work only while the game is in 
 
 **Streaming or recording?** Turn on "Show on streams and screen recordings" in the settings: by default the overlay hides from screen capture, so viewers in Discord or OBS do not see it. Share the whole screen, not just the game window.
 
-**Auto mode (test)** is a checkbox in the settings: the overlay reads the temple by itself when the console opens, ticks off the rooms you placed and tells you when to press Run Temple. It reads the temple again when all rooms are placed, when your hand changes and when you use or discard a medallion. For that, move the cursor off the temple and the medallions. The last 30 screenshots of the reward screen and the open temple are kept only on your computer, in the `samples` folder, so the recognition can be checked.
-
 ## Leftover medallions
 
 The bottom of the medallions window (F8) lists what stays in your bag after this turn. Red means discard: it is no use in this mode or a spare copy. Green means keep, with the reason next to it. If the bag is full and everything in it is useful, the overlay names the spare room you need least. Medallions picked up during a run appear after you close the temple and it is read again.
 
 ## Architect rewards
 
-Hover over a reward card in the game so that the green tiles light up on the temple, then press F7. If the game tooltip covers some tiles, hover over another card and press F7 again: the tiles add up.
+Hover over a reward card in the game so that the green tiles light up on the temple, and the overlay shows where to place the rewards. If the game tooltip covers some tiles, hover over another card: the tiles add up.
 
 ## Troubleshooting
 
 | Problem | What to do |
 |---|---|
-| F7 does nothing | check that the chest icon is near the clock and the game is borderless and in front. If the settings show the key as taken, another program holds it: pick a different one |
+| No plan when the console is open, or F7 does nothing | check that the chest icon is near the clock and the game is borderless and in front. If the settings show the key as taken, another program holds it: pick a different one |
 | The game runs as administrator | run the overlay as administrator too, otherwise the hotkeys may not reach it |
+| The plan never appears by itself, but F7 works | your Windows is older than Windows 10 version 2004 and cannot hide the overlay from its own screenshots. Press F7 every turn |
 | A tile was read wrong | move the cursor off the temple and press F7 again. If that does not help, press "Fix" and point at the tile, card or medallion |
-| It says the tooltip covered some tiles | the cursor was over the temple. Move it away and press F7 again |
+| It says the tooltip covered some tiles | the cursor was over the temple. Move it away |
 | No hints after a run | the temple is still open. Close it with the red button at the bottom of the console |
 | Chrome or Edge not found | install one of them in its usual folder: the calculation runs in it |
 | Already running | it is in the tray, the chest icon may be hidden behind the arrow near the clock |

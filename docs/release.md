@@ -1,12 +1,17 @@
 In-game overlay for the Vaal temple in Path of Exile 2: shows right on the tiles which room goes where.
 
-**How to start:** download `TempleOverlay.exe`, run it, open the temple console in the game and press F7. You need Windows 10/11, Chrome or Edge, and the game in borderless windowed mode. The file is not signed, so Windows may warn you: "More info" → "Run anyway".
+**How to start:** download `TempleOverlay.exe`, run it, open the temple console in the game: the plan appears by itself. You need Windows 10/11, Chrome or Edge, and the game in borderless windowed mode. The file is not signed, so Windows may warn you: "More info" → "Run anyway".
 
 - The turn plan is drawn on the temple: rooms, medallions, Architect rewards. Red marks what to leave alone, green what to loot.
 - F8: which medallions to take, which to skip and what to do with the rest.
 - Modes: Build temple, Smithies, Atziri run, Clear for the Snake.
-- Auto mode (test): reads the temple by itself when the console opens.
+- Reads the temple by itself when the console opens. F7 reads it again by hand.
 - English and Russian, your own hotkeys (Shift+F7).
+
+**New in 1.6.4**
+
+- Auto mode is now always on, and its checkbox is gone: open the Temple Console and the plan appears by itself. F7 still reads the temple by hand.
+- The overlay no longer saves any screenshots on your computer. If you used Auto mode before, you can delete the `samples` folder in `%LOCALAPPDATA%\TempleOverlay`.
 
 **New in 1.6.3**
 
