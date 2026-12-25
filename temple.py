@@ -3,7 +3,7 @@
 Программа только смотрит на экран. В игру она ничего не нажимает и память не читает.
 """
 import atexit, ctypes, hashlib, io, json, mimetypes, os, queue, re, subprocess, sys, threading, time
-import urllib.error, urllib.request
+import urllib.error, urllib.request, webbrowser
 from ctypes import wintypes
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -16,18 +16,37 @@ import win32gui
 import win32job
 from PIL import ImageGrab, ImageStat
 
+import lang
 import look
+from lang import tr
+
+VERSION = '1.1.0'
 
 CODE = Path(__file__).resolve().parent  # файлы программы; в exe это временная папка
 HERE = CODE                             # настройки, сохранённый сайт и прогресс
 if getattr(sys, 'frozen', False):
     HERE = Path(os.environ['LOCALAPPDATA']) / 'TempleOverlay'
     HERE.mkdir(exist_ok=True)
-    if not (HERE / 'config.json').exists():
-        (HERE / 'config.json').write_bytes((CODE / 'config.json').read_bytes())
-CFG = {**json.loads((CODE / 'config.json').read_text(encoding='utf-8')), **json.loads((HERE / 'config.json').read_text(encoding='utf-8-sig'))}
+CFG = json.loads((CODE / 'config.json').read_text(encoding='utf-8'))
+MINE = HERE / 'settings.json'  # только то, что поменял сам пользователь
+try:
+    mine = json.loads(MINE.read_text(encoding='utf-8'))
+    CFG.update({k: v for k, v in mine.items() if k in CFG and k != 'keys'})
+    CFG['keys'].update({k: v for k, v in mine.get('keys', {}).items() if k in CFG['keys']})
+except (OSError, ValueError):
+    pass
+lang.language = CFG['language'] or lang.system()
+DEFAULT_KEYS = json.loads((CODE / 'config.json').read_text(encoding='utf-8'))['keys']
 PORT = CFG['port']
 ORIGIN = f'http://127.0.0.1:{PORT}'
+
+
+def save(**changes):
+    CFG.update(changes)
+    keep = ('keys', 'language', 'mode', 'list', 'size', 'updates', 'panel')
+    MINE.write_text(json.dumps({k: CFG[k] for k in keep}, ensure_ascii=False, indent=2), encoding='utf-8')
+
+
 CACHE = HERE / 'cache'
 CACHE.mkdir(exist_ok=True)
 
@@ -174,80 +193,79 @@ class Handler(BaseHTTPRequestHandler):
 MODS = {'alt': 1, 'ctrl': 2, 'shift': 4}
 
 
+NAMES = {'insert': 0x2D, 'delete': 0x2E, 'home': 0x24, 'end': 0x23, 'pageup': 0x21, 'pagedown': 0x22, 'pause': 0x13,
+         'scrolllock': 0x91, 'space': 0x20, 'num*': 0x6A, 'num+': 0x6B, 'num-': 0x6D, 'num.': 0x6E, 'num/': 0x6F, '`': 0xC0,
+         **{f'num{n}': 0x60 + n for n in range(10)}, **{f'f{n}': 0x6F + n for n in range(1, 25)}}
+TITLES = {'pageup': 'PageUp', 'pagedown': 'PageDown', 'scrolllock': 'ScrollLock'}
+CODES = {vk: TITLES.get(name, name.capitalize()) for name, vk in NAMES.items()}
+CODES.update({c: chr(c) for c in [*range(0x30, 0x3A), *range(0x41, 0x5B)]})
+PLAIN = {0x20, 0xC0, *range(0x30, 0x3A), *range(0x41, 0x5B)}  # без Ctrl или Alt игра потеряла бы эти клавиши
+taken = set()       # клавиши, которые держит другая программа
+capture = None      # какую клавишу сейчас меняют в настройках
+
+
 def parse(key):
-    *mods, last = key.lower().replace(' ', '').split('+')
-    vk = 0x6F + int(last[1:]) if last[0] == 'f' and last[1:].isdigit() else ord(last.upper())
-    return sum(MODS[m] for m in mods) | 0x4000, vk
+    mods, vk = 0x4000, None
+    parts = key.lower().replace(' ', '')
+    while '+' in parts and parts.split('+')[0] in MODS:
+        head, parts = parts.split('+', 1)
+        mods |= MODS[head]
+    vk = NAMES.get(parts) or (ord(parts.upper()) if len(parts) == 1 else None)
+    return mods, vk
 
 
 def hotkeys():
-    names = ['scan', 'overlay', 'done', 'alt']
-    active = False
-    msg = wintypes.MSG()
+    """Клавиши заняты нами, только пока игра впереди и пользователь не выбирает новую."""
+    active, msg = {}, wintypes.MSG()
     while True:
-        front = in_front() is not None
-        if front != active:
-            for n, name in enumerate(names, 1):
-                if front:
-                    if not user32.RegisterHotKey(None, n, *parse(CFG[name])):
-                        ui.put(('toast', f'Клавиша {CFG[name]} занята другой программой, поменяй её в config.json', 'error'))
-                else:
-                    user32.UnregisterHotKey(None, n)
-            active = front
+        want = {n: k for n, (a, k) in enumerate(CFG['keys'].items(), 1) if k} if in_front() is not None and not capture else {}
+        if want != active:
+            for n in active:
+                user32.UnregisterHotKey(None, n)
+            taken.clear()
+            for n, k in want.items():
+                mods, vk = parse(k)
+                if not vk or not user32.RegisterHotKey(None, n, mods, vk):
+                    taken.add(k)
+                    if k not in told:
+                        told.add(k)
+                        ui.put(('toast', f'Клавиша {k} занята другой программой. Поменяй её в настройках.', 'error'))
+            active = want
         while user32.PeekMessageW(ctypes.byref(msg), None, 0, 0, 1):
             if msg.message == 0x0312:
-                ui.put(('key', names[msg.wParam - 1]))
+                ui.put(('key', list(CFG['keys'])[msg.wParam - 1]))
         time.sleep(0.03)
 
 
+told = set()
+
+
+def listen(action):
+    """Ждём новую клавишу для действия: смотрим, что зажато, в игру ничего не шлём."""
+    global capture
+    capture = action
+    down = lambda vk: user32.GetAsyncKeyState(vk) & 0x8000
+    end = time.time() + 10
+    held = {vk for vk in [*CODES, 0x1B] if down(vk)}
+    while capture == action and time.time() < end:
+        held = {vk for vk in held if down(vk)}
+        if down(0x1B) and 0x1B not in held:
+            break
+        vk = next((v for v in CODES if v not in held and down(v)), None)
+        if vk:
+            mods = [name for name, code in (('Ctrl', 0x11), ('Alt', 0x12), ('Shift', 0x10)) if down(code)]
+            ui.put(('bind', action, '+'.join(mods + [CODES[vk]]), vk in PLAIN and not {'Ctrl', 'Alt'} & set(mods)))
+            while down(vk) and time.time() < end:
+                time.sleep(0.02)
+            break
+        time.sleep(0.015)
+    if capture == action:
+        capture = None
+    ui.put(('refresh',))
+
+
 # ---------- окна поверх игры ----------
-MODES = [('farm', 'Строим храм'), ('smithies', 'Кузницы'), ('rush', 'Атзири')]
-RU = {
-    'Rerolled in game': 'Карты перекрутил', 'Skip reroll': 'Не перекручивать', 'Solve turn': 'Посчитать ход',
-    'Solve rush': 'Посчитать ран', 'Solve now': 'Посчитать', 'Update your temple': 'Забег', 'After Atziri': 'Забег',
-    'The Architect': 'Забег', 'Atziri': 'Забег', 'Match your temple': 'Новый храм', 'Future route': 'Что дальше',
-    'Rewards': 'Награды Архитектора', 'Keep building on your chain': 'Продолжай цепочку',
-    'Use Uromoti first': 'сначала Uromoti',
-}
-RULES = [
-    (r'^Upgrade (.+?) (I+V?) → (I+V?) (\w\d) with (\w+)$', r'Улучши \1 до \3 на \4 (медальон \5)'),
-    (r'^Protect · (\w+) (\w\d)$', r'Защити комнату на \2 (медальон \1)'),
-    (r'^Reroll (\d+) cards? · (\w+)$', r'Перекрути остальные карты: \1 (медальон \2)'),
-    (r'^Leave the central vault closed (.+)$', r'Не открывай центральный сундук: \1'),
-    (r'^Don’t use the (.+?) ((?:\w\d(?: · )?)+)$', r'Не трогай \1: \2'),
-    (r'^Build toward (\w\d)$', r'Веди цепочку к \1'),
-    (r'^Move the Architect$', 'Архитектор мешает цепочке: убей его, чтобы он переехал'),
-    (r'^Skip this hand.*$', 'Эту руку пропусти: зажми Ctrl и жми Run Temple'),
-    (r'^No changes needed\.$', 'Менять ничего не нужно'),
-    (r'^Spymaster at risk · (.+)$', r'Spymaster может пропасть: \1'),
-    (r'^Complete the ritual at (\w\d)\. Enter at (\w\d) and defeat Atziri\.', r'Пройди ритуал на \1, войди через \2 и убей Атзири.'),
-    (r'^E1 connected\. Royal Access at (\w\d) is next\.$', r'E1 подключена. Дальше Royal Access на \1'),
-    (r'^Connect the Architect at (\w\d) in a level 75\+ temple\.$', r'Веди дорогу к Архитектору на \1 (храм 75+)'),
-    (r'^Defeat the Architect at (\w\d)\. Open the console and choose Royal Access\.$', r'Убей Архитектора на \1 и возьми в наградах Royal Access'),
-    (r'^Don’t open the temple yet\..*$', 'Не запускай храм: сначала подключи дверь Атзири на E1'),
-]
-
-
-def russian(text):
-    if text.startswith('Turn ') and text[5:].isdigit():
-        return 'Ход ' + text[5:]
-    if text.startswith('Plan turn '):
-        return 'Ход ' + text[10:]
-    if text in RU:
-        return RU[text]
-    for pattern, to in RULES:
-        new, n = re.subn(pattern, to, text)
-        if n:
-            return new
-    return text
-
-
-def russian_slot(title):
-    for a, b in (('Check tile', 'не распознано'), ('Hidden by tooltip', 'закрыто подсказкой'), ('Empty', 'пусто'),
-                 ('Check slot', 'Не распознано, место'), ('Used to be a room', 'была комнатой')):
-        title = title.replace(a, b)
-    return title
-
+MODES = [('farm', 'Строим храм', 'assets/IconVault.webp'), ('smithies', 'Кузницы', 'assets/IconSmithy.webp'), ('rush', 'Атзири', 'assets/IconAtziri.webp')]
 
 WNDPROC = ctypes.WINFUNCTYPE(ctypes.c_ssize_t, wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM)
 user32.SetWindowPos.argtypes = [wintypes.HWND, wintypes.HWND, ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_int, wintypes.UINT]
@@ -328,36 +346,78 @@ class Glass:
             self.shown = False
 
 
+class Pane(Glass):
+    """Окно с кнопками: наведение, клик, перетаскивание за заголовок."""
+
+    def __init__(self, root, redraw, moved):
+        super().__init__(root, True)
+        self.redraw, self.moved = redraw, moved
+        self.hover, self.hits, self.grip, self.drag, self.key = None, [], None, None, None
+        self.win.bind('<Motion>', lambda e: self.point(self.hit(e)))
+        self.win.bind('<Leave>', lambda e: self.point(None))
+        self.win.bind('<Button-1>', self.on_down)
+        self.win.bind('<B1-Motion>', lambda e: self.drag and self.moved(e.x_root - self.drag[0], e.y_root - self.drag[1], False))
+        self.win.bind('<ButtonRelease-1>', self.on_up)
+
+    def hit(self, e):
+        return next((c for (x0, y0, x1, y1), c in reversed(self.hits) if x0 <= e.x <= x1 and y0 <= e.y <= y1), None)
+
+    def point(self, command):
+        if command != self.hover:
+            self.hover = command
+            self.win.configure(cursor='hand2' if command else '')
+            self.redraw()
+
+    def on_down(self, e):
+        g = self.grip
+        if not self.hit(e) and g and g[0] <= e.x <= g[2] and g[1] <= e.y <= g[3]:
+            self.drag = (e.x, e.y)
+
+    def on_up(self, e):
+        if self.drag:
+            self.moved(e.x_root - self.drag[0], e.y_root - self.drag[1], True)
+            self.drag = None
+        elif self.hit(e):
+            ui.put(('key', self.hit(e)))
+
+    def sheet(self, sheet):
+        self.hits, self.grip = sheet.hits, sheet.grip
+        return sheet.done()
+
+    def hide(self):
+        self.hover = self.drag = None
+        super().hide()
+
+
+ACTIONS = [('scan', 'Прочитать храм'), ('settings', 'Окно настроек'), ('overlay', 'Спрятать или вернуть план'), ('done', 'Главная кнопка хода'),
+           ('alt', 'Вторая кнопка хода'), ('goal', 'Этот ход / что дальше'), ('fix', 'Исправить клетку'), ('undo', 'Отменить ход'),
+           ('farm', 'Режим «Строим храм»'), ('smithies', 'Режим «Кузницы»'), ('rush', 'Режим «Атзири»')]
+
+
 class Overlay:
+    """До F7 на экране нет ничего. План виден, пока открыт прочитанный храм; настройки открываются отдельно."""
+
     def __init__(self):
         self.root = tk.Tk()
         self.root.withdraw()
         self.icons = look.Icons(fetch)
         front = user32.GetForegroundWindow()
-        self.board, self.panel = Glass(self.root, False), Glass(self.root, True)
+        self.board = Glass(self.root, False)
+        self.panel = Pane(self.root, self.draw, self.move_panel)
+        self.setup = Pane(self.root, self.draw, self.move_setup)
         self.picker = Glass(self.root, True)  # выбор клетки для правки прямо на храме
         if front and user32.GetForegroundWindow() != front:
             focus(front)  # создание окон забирает фокус, сразу возвращаем
         self.plan, self.toast = {}, None
-        self.enabled = True         # панель разрешена
-        self.forced = False         # открыта клавишей или кнопкой, даже если храма на экране нет
-        self.visible_board = False  # храм сейчас на экране
-        self.waiting = False
+        self.on_screen = False      # прочитанный храм сейчас открыт
+        self.hidden = False         # план спрятали клавишей или крестиком
+        self.references, self.lost = [], None
+        self.waiting = self.fresh = False
+        self.mode_due = True        # сверить режим сайта с выбранным, как только сайт это позволит
         self.target = None          # клетка под мышью в режиме правки
         self.browser, self.browser_at, self.seen_game = None, 0, None
-        self.reference, self.misses = None, 0
-        self.hover, self.hits, self.grip, self.drag = None, [], None, None
-        self.board_key = self.panel_key = self.picker_key = None
-        try:
-            self.spot = json.loads((HERE / 'panel.json').read_text())
-        except (OSError, ValueError):
-            self.spot = [CFG['panel_x'], CFG['panel_y']]
-        w = self.panel.win
-        w.bind('<Motion>', self.on_move)
-        w.bind('<Leave>', lambda e: self.set_hover(None))
-        w.bind('<Button-1>', self.on_down)
-        w.bind('<B1-Motion>', self.on_drag)
-        w.bind('<ButtonRelease-1>', self.on_up)
+        self.board_key = self.picker_key = None
+        self.opened, self.tab, self.setup_spot, self.note, self.update = None, 'general', None, None, None
         w = self.picker.win
         w.bind('<Motion>', lambda e: self.set_target(self.nearest(e)))
         w.bind('<Leave>', lambda e: self.set_target(None))
@@ -366,36 +426,18 @@ class Overlay:
         self.root.after(400, self.watch)
 
     # ---------- мышь ----------
-    def hit(self, e):
-        return next((c for (x0, y0, x1, y1), c in self.hits if x0 <= e.x <= x1 and y0 <= e.y <= y1), None)
+    def move_panel(self, x, y, done):
+        h = game()
+        if h:
+            left, top, *_ = game_rect(h)
+            CFG['panel'] = [max(0, x - left), max(0, y - top)]
+            if done:
+                save()
+        self.draw()
 
-    def set_hover(self, command):
-        if command != self.hover:
-            self.hover = command
-            self.panel.win.configure(cursor='hand2' if command else '')
-            self.draw()
-
-    def on_move(self, e):
-        self.set_hover(self.hit(e))
-
-    def on_down(self, e):
-        g = self.grip
-        if not self.hit(e) and g and g[0] <= e.x <= g[2] and g[1] <= e.y <= g[3]:
-            self.drag = (e.x, e.y)
-
-    def on_drag(self, e):
-        h = in_front()
-        if self.drag and h:
-            x, y, *_ = game_rect(h)
-            self.spot = [e.x_root - self.drag[0] - x, e.y_root - self.drag[1] - y]
-            self.draw()
-
-    def on_up(self, e):
-        if self.drag:
-            self.drag = None
-            (HERE / 'panel.json').write_text(json.dumps(self.spot))
-        elif self.hit(e):
-            ui.put(('key', self.hit(e)))
+    def move_setup(self, x, y, done):
+        self.setup_spot = (x, y)
+        self.draw()
 
     def nearest(self, e):
         """На какую клетку, карту или медальон показывает мышь."""
@@ -419,7 +461,8 @@ class Overlay:
             except queue.Empty:
                 break
             dirty = True
-            {'key': self.key, 'toast': self.say, 'report': self.report, 'quit': self.root.quit}[kind](*data)
+            {'key': self.key, 'toast': self.say, 'report': self.report, 'quit': self.root.quit, 'bind': self.bind,
+             'refresh': lambda: None, 'update': self.updated}[kind](*data)
         if self.toast and time.time() > self.toast[2]:
             self.toast, dirty = None, True
         if dirty:
@@ -430,70 +473,169 @@ class Overlay:
         self.toast = (message, level, time.time() + seconds) if message else None
 
     def key(self, name):
-        if name == 'overlay':
-            if self.panel.shown:
-                self.enabled = self.forced = False
-            else:
-                self.enabled = self.forced = True
+        if name in ('settings', 'settings:tray'):
+            self.opened = None if self.opened else ('tray' if name.endswith('tray') else 'game')
+            self.note = None
             return
-        if not clients:
-            self.enabled = self.forced = True
-            self.waiting = name == 'scan'  # снимем сами, как только расчёт запустится
-            return self.say('Запускаюсь, пара секунд…', 'info', 30)
+        if name.startswith('set:'):
+            return self.set(*name.split(':')[1:])
+        if name == 'overlay':
+            if not self.on_screen:
+                return self.say(f"Открой консоль храма и нажми {CFG['keys']['scan']}.")
+            self.hidden = not self.hidden
+            return
+        if name in [m[0] for m in MODES]:
+            save(mode=name)
+            self.mode_due = not (clients and self.plan.get('mode'))  # во время забега сайт режим не меняет
+            if not self.mode_due:
+                send(name)
+            return
+        if name == 'goal':
+            name = 'view:plan' if self.plan.get('view') == 'goal' else 'view:goal'
         if name == 'scan':
-            self.enabled, self.forced = True, False
-            glass = (self.board, self.panel, self.picker)
+            self.hidden = self.on_screen = False
+            if self.opened:
+                self.opened = None
+                self.setup.hide()
+            glass = (self.board, self.panel, self.picker, self.setup)
             if not all(getattr(g, 'secret', True) for g in glass):
                 for g in glass:
                     g.hide()
                 self.root.update()
                 time.sleep(0.08)
             error = take_shot()
-            self.visible_board, self.reference = True, None
+            self.references = []
             if error:
                 return self.say(error, 'error')
-            self.say(READING, 'info', 45)
+            self.waiting = not clients  # снимок уже есть, прочитаем его, как только расчёт запустится
+            self.say('Запускаюсь, пара секунд…' if self.waiting else READING, 'info', 45)
+            if self.waiting:
+                return
+            self.fresh = True
+        elif not self.on_screen:
+            return self.say(f"Открой консоль храма и нажми {CFG['keys']['scan']}.")
         send(name)
 
     def report(self, data):
         self.plan = data
         if self.waiting:
-            self.waiting = False
-            return self.key('scan')
+            self.waiting, self.fresh = False, True
+            self.say(READING, 'info', 45)
+            return send('scan')
         if data.get('done'):
-            message = data.get('message', '')
-            self.say(message, data.get('level', 'info'))
-            self.remember()
+            self.say(data.get('message', ''), data.get('level', 'info'))
+            if self.fresh:  # ответ на снимок: показываем план, пока этот храм на экране
+                self.fresh, self.mode_due = False, True
+                self.remember()
+                self.on_screen = bool(self.references) and data.get('level') != 'error'
+        now = data.get('mode')
+        if self.mode_due and now and not data.get('edit') and not data.get('pick'):
+            self.mode_due = False
+            if CFG['mode'] and CFG['mode'] != now:
+                send(CFG['mode'])
 
-    # ---------- открыт ли храм: сравниваем кусочек экрана со снимком ----------
+    # ---------- настройки ----------
+    def set(self, what, value='', *_):
+        global capture
+        self.note = None
+        if what == 'tab':
+            self.tab, capture = value, None
+        elif what == 'lang':
+            lang.language = value
+            save(language=value)
+        elif what == 'list':
+            save(list=not CFG['list'])
+        elif what == 'size':
+            save(size=int(value))
+        elif what == 'panel':
+            save(panel=json.loads((CODE / 'config.json').read_text(encoding='utf-8'))['panel'])
+        elif what == 'key':
+            if capture == value:
+                capture = None
+            else:
+                threading.Thread(target=listen, args=(value,), daemon=True).start()
+        elif what == 'clear':
+            if value in ('scan', 'settings'):
+                self.note = ('Без этой клавиши не обойтись: выбери другую.', 'warn')
+            else:
+                CFG['keys'] = {**CFG['keys'], value: ''}
+                save()
+        elif what == 'keys':
+            CFG['keys'] = dict(DEFAULT_KEYS)
+            told.clear()
+            save()
+        elif what == 'updates':
+            save(updates=not CFG['updates'])
+        elif what == 'check':
+            self.update = ('Проверяю…', 'info', None)
+            threading.Thread(target=check_update, daemon=True).start()
+        elif what == 'open':
+            webbrowser.open({'page': f"https://github.com/{CFG['project']}", 'solver': 'https://github.com/HonorCodes/a-temple-solver',
+                             'new': f"https://github.com/{CFG['project']}/releases/latest"}[value])
+        elif what == 'quit':
+            self.root.quit()
+
+    def bind(self, action, key, plain):
+        if plain:
+            self.note = ('Букве, цифре или пробелу нужен Ctrl или Alt, иначе они перестанут работать в игре.', 'warn')
+            return
+        owner = next((a for a, k in CFG['keys'].items() if k == key and a != action), None)
+        if owner in ('scan', 'settings'):
+            old = CFG['keys'][action]  # обязательную клавишу не отбираем, а меняемся с ней
+            if not old:
+                self.note = ('Без этой клавиши не обойтись: выбери другую.', 'warn')
+                return
+            CFG['keys'] = {**CFG['keys'], owner: old, action: key}
+        else:
+            CFG['keys'] = {**CFG['keys'], **({owner: ''} if owner else {}), action: key}
+        told.discard(key)
+        save()
+
+    def updated(self, *result):
+        self.update = result
+
+    # ---------- открыт ли храм: сравниваем кусочки экрана со снимком ----------
     def remember(self):
-        self.reference, self.misses = None, 0
+        self.references, self.lost = [], None
         g, rect = self.plan.get('geometry'), shot['rect']
         if not g or not rect:
             return
         w, h = rect[2] - rect[0], rect[3] - rect[1]
         r = g['dx'] * w * 0.55
-        for u, v in ((5, 3), (-5, 13), (0, 8)):  # Атзири, вход, центр
+        for u, v in ((5, 3), (-5, 13), (0, 8), (0, 0), (0, 16)):  # Атзири, вход, центр, углы
             x, y = (g['x'] + u * g['dx']) * w, (g['y'] + v * g['dy']) * w
             if r < x < w - r and r < y < h - r:
                 box = tuple(int(k) for k in (x - r, y - r, x + r, y + r))
-                self.reference = (box, small(shot['image'].crop(box)))
-                return
+                piece = small(shot['image'].crop(box))
+                if ImageStat.Stat(piece).stddev[0] > 4:  # ровная чернота ни о чём не говорит
+                    self.references.append((box, piece))
+
+    def temple_open(self, h):
+        """Подсказка игры может закрыть один кусочек, поэтому хватает любого совпавшего."""
+        x, y, *_ = game_rect(h)
+        for box, ref in self.references:
+            now = small(ImageGrab.grab((x + box[0], y + box[1], x + box[2], y + box[3]), all_screens=True))
+            if similar(now, ref) > 0.75:
+                return True
+        return False
 
     def watch(self):
         try:
             h = in_front()
-            if h and self.reference and not (self.toast and self.toast[0] == READING):
-                box, ref = self.reference
-                x, y, *_ = game_rect(h)
-                now = small(ImageGrab.grab((x + box[0], y + box[1], x + box[2], y + box[3]), all_screens=True))
-                self.misses = 0 if similar(now, ref) > 0.6 else self.misses + 1
-                self.visible_board = self.misses < 2
-            self.draw()
+            if h and self.on_screen:
+                if self.temple_open(h):
+                    self.lost = None
+                elif self.lost is None:
+                    self.lost = time.time()
+                elif time.time() - self.lost > 30:
+                    self.on_screen = False  # храм закрыт: план вернёт только новый снимок
+                    if self.plan.get('edit') or self.plan.get('pick'):
+                        send('cancel')
             self.guard()
+            self.draw()
         except (OSError, win32gui.error):
             pass
-        self.root.after(350, self.watch)
+        self.root.after(250, self.watch)
 
     def guard(self):
         """Фоновый расчёт держим живым; игру закрыли, и программа закрывается за ней."""
@@ -509,10 +651,13 @@ class Overlay:
     def draw(self):
         h = in_front()
         rect = game_rect(h) if h else None
-        temple = bool(h and self.enabled and self.visible_board)
+        temple = bool(h and self.on_screen and not self.hidden and (self.lost is None or time.time() - self.lost < 0.4))
         self.draw_picker(rect if temple and self.plan.get('pick') else None)
         self.draw_board(rect if temple and not self.plan.get('pick') else None)
-        self.draw_panel(rect if temple or (h and ((self.enabled and self.forced) or self.toast)) else None)
+        p = self.plan
+        needed = CFG['list'] or p.get('edit') or p.get('pick') or p.get('primary') or p.get('alt') or p.get('rewards')
+        self.draw_panel(rect if (temple and needed) or (h and self.toast and not self.opened) else None, temple)
+        self.draw_setup(rect)
 
     def draw_picker(self, rect):
         if not rect:
@@ -529,8 +674,8 @@ class Overlay:
             return self.board.hide()
         p, edit = self.plan, self.plan.get('edit')
         if edit:  # показываем, о какой клетке вопрос
-            p = {**p, 'route': [], 'view': 'plan', 'marks': [{'i': edit['i'], 'ask': True, 'name': 'Что здесь?'}] if edit['key'] == 'board' else []}
-        key = json.dumps([p.get('geometry'), p.get('marks'), p.get('route'), p.get('view'), rect])
+            p = {**p, 'route': [], 'view': 'plan', 'marks': [{'i': edit['i'], 'ask': True, 'name': tr('Что здесь?')}] if edit['key'] == 'board' else []}
+        key = json.dumps([p.get('geometry'), p.get('marks'), p.get('route'), p.get('view'), lang.language, rect])
         if key != self.board_key or not self.board.shown:
             self.board_key = key
             drawn = look.draw_board(p, rect[2] - rect[0], self.icons, shot['image'])
@@ -540,108 +685,169 @@ class Overlay:
             self.board.show(image, rect[0] + x, rect[1] + y)
             self.panel.shown and self.panel.raise_()
 
-    def draw_panel(self, rect):
+    def draw_panel(self, rect, temple):
         if not rect:
-            self.hover = None
             return self.panel.hide()
-        x = rect[0] + max(0, min(self.spot[0], rect[2] - rect[0] - 150))
-        y = rect[1] + max(0, min(self.spot[1], rect[3] - rect[1] - 60))
-        p = {k: v for k, v in self.plan.items() if k not in ('geometry', 'route', 'message', 'level', 'done')}
-        key = json.dumps([p, self.toast and self.toast[:2], self.hover, self.target, bool(clients), x, y])
-        if key == self.panel_key and self.panel.shown:
+        x = rect[0] + max(0, min(CFG['panel'][0], rect[2] - rect[0] - 150))
+        y = rect[1] + max(0, min(CFG['panel'][1], rect[3] - rect[1] - 60))
+        p = {k: v for k, v in self.plan.items() if k not in ('geometry', 'route', 'message', 'level', 'done')} if temple else None
+        key = json.dumps([p, self.toast and self.toast[:2], self.panel.hover, self.target, CFG['keys'], CFG['size'], lang.language, rect, x, y])
+        if key == self.panel.key and self.panel.shown:
             return
-        self.panel_key = key
-        self.panel.show(self.sheet((rect[3] - rect[1]) / 1440), x, y)
+        self.panel.key = key
+        self.panel.show(self.sheet(self.scale(rect), temple), x, y)
 
-    def sheet(self, scale):
-        p, s = self.plan, look.Sheet(max(.75, scale), self.icons, self.hover)
+    @staticmethod
+    def scale(rect):
+        return max(.75, (rect[3] - rect[1]) / 1440) * CFG['size'] / 100
+
+    def sheet(self, scale, temple):
+        p, s = self.plan, look.Sheet(scale, self.icons, self.panel.hover)
         icon = lambda path, size: self.icons.get(path, s.px(size))
-        modes = p.get('modes') or {}
+        if not temple:  # храма на экране нет: только короткое сообщение
+            s.text(tr(self.toast[0]), look.COLORS[self.toast[1]], bold=True)
+            s.grip = None
+            return self.panel.sheet(s)
+        mode = next((m for m in MODES if m[0] == p.get('mode')), None)
         fixing = p.get('edit') or p.get('pick')
-        s.head('Правка' if fixing else russian(p.get('title', '')) or 'Храм', icon(modes.get(p.get('mode')), 30), 'overlay')
-        if modes and not fixing:
-            s.buttons([(label, name, 'on' if p.get('mode') == name else '', icon(modes.get(name), 24)) for name, label in MODES])
+        s.head(tr('Правка' if fixing else p.get('title') or 'Храм'), icon(mode and mode[2], 30), 'overlay')
         if self.toast:
-            s.text(self.toast[0], look.COLORS[self.toast[1]], bold=True)
+            s.text(tr(self.toast[0]), look.COLORS[self.toast[1]], bold=True)
         elif fixing:
             pass
         elif p.get('loading'):
-            s.text('Считаю ход…', look.DIM)
+            s.text(tr('Считаю ход…'), look.DIM)
         elif p.get('guided'):
-            s.text(f"Забег идёт. Вернёшься, открой храм и нажми {CFG['scan']}.", look.DIM)
-        elif not p.get('marks') and not p.get('rows') and not p.get('rewards'):
-            s.text(f"Открой консоль храма и нажми {CFG['scan']}.", look.DIM)
-        if p.get('edit') or p.get('pick'):
+            s.text(tr(f"Забег идёт. Вернёшься, открой храм и нажми {CFG['keys']['scan']}."), look.DIM)
+        if fixing:
             (self.edit_sheet if p.get('edit') else self.pick_sheet)(s, icon)
-            self.hits, self.grip = s.hits, s.grip
-            return s.done()
+            return self.panel.sheet(s)
         marks = p.get('marks', [])
         for m in marks[:8]:
-            label = m.get('name') or 'Улучшить комнату'
+            label = m.get('name') or tr('Улучшить комнату')
             if m.get('hint'):
-                label += ' · ' + russian(m['hint'])
+                label += ' · ' + tr(m['hint'])
             s.text(label, '#fff3d6', 16, True, icon=self.icons.mark(m, s.px(36), shot['image']), right=m.get('at', ''),
                    number=m.get('n', '▲'), command=f"pick:{m['pick']}" if m.get('pick') is not None else None)
         if len(marks) > 8:
-            s.text(f'и ещё {len(marks) - 8}: номера на храме', look.DIM, 14)
+            s.text(tr(f'и ещё {len(marks) - 8}: номера на храме'), look.DIM, 14)
         if p.get('optional'):
-            s.text('По желанию, нажми чтобы добавить:', look.DIM, 14)
+            s.text(tr('По желанию, нажми чтобы добавить:'), look.DIM, 14)
             for m in p['optional']:
                 s.text(m['name'], icon=icon(m['icon'], 32), right=m['at'], plus='+', command=f"pick:{m['index']}")
         rows = p.get('rows', [])
         if marks and rows:
             s.line()
         for r in rows:
-            s.text(russian(r['text']), look.WARN if r.get('warn') else look.TEXT, 14, icon=icon(r.get('icon'), 30))
+            s.text(tr(r['text']), look.WARN if r.get('warn') else look.TEXT, 14, icon=icon(r.get('icon'), 30))
         s.line()
-        steps = [(russian(p[k]), c, st, None) for k, c, st in (('primary', 'done', 'main'), ('alt', 'alt', '')) if p.get(k)]
+        steps = [(tr(p[k]), c, st, None) for k, c, st in (('primary', 'done', 'main'), ('alt', 'alt', '')) if p.get(k)]
         if steps:
             s.buttons(steps)
         if p.get('view'):
-            s.buttons([('Этот ход', 'view:plan', 'on' if p['view'] == 'plan' else '', None),
-                       ('Что дальше', 'view:goal', 'on' if p['view'] == 'goal' else '', None)])
-        s.buttons([(f"Снять храм  {CFG['scan']}", 'scan', 'main', None)] +
-                  ([('Отмена', 'undo', '', None)] if p.get('undo') else []) +
-                  ([('Исправить', 'fix', '', None)] if p.get('geometry') and not p.get('rewards') and not p.get('guided') else []))
-        self.hits, self.grip = s.hits, s.grip
-        return s.done()
+            s.buttons([(tr('Этот ход'), 'view:plan', 'on' if p['view'] == 'plan' else '', None),
+                       (tr('Что дальше'), 'view:goal', 'on' if p['view'] == 'goal' else '', None)])
+        last = ([(tr('Отмена'), 'undo', '', None)] if p.get('undo') else []) + \
+               ([(tr('Исправить'), 'fix', '', None)] if p.get('geometry') and not p.get('rewards') and not p.get('guided') else []) + \
+               [(tr('Настройки'), 'settings', '', None)]
+        s.buttons(last)
+        return self.panel.sheet(s)
+
+    def draw_setup(self, rect):
+        """Окно настроек: в игре по клавише или из значка у часов, когда игры на экране нет."""
+        if not self.opened or (self.opened == 'game' and not rect):
+            return self.setup.hide()
+        screen = rect or (0, 0, user32.GetSystemMetrics(0), user32.GetSystemMetrics(1))
+        scale = self.scale(screen)
+        x, y = self.setup_spot or ((screen[0] + screen[2] - int(460 * scale)) // 2, screen[1] + int((screen[3] - screen[1]) * .14))
+        key = json.dumps([self.tab, self.setup.hover, self.mode_due, CFG, lang.language, capture, sorted(taken), self.note, self.update, scale, x, y])
+        if key == self.setup.key and self.setup.shown:
+            return
+        self.setup.key = key
+        self.setup.show(self.setup_sheet(scale), x, y)
+
+    def setup_sheet(self, scale):
+        s = look.Sheet(scale, self.icons, self.setup.hover, 460)
+        icon = lambda path, size: self.icons.get(path, s.px(size))
+        s.head(tr('Настройки'), icon('assets/IconVault.webp', 30), 'settings')
+        s.buttons([(tr(t), f'set:tab:{k}', 'on' if self.tab == k else '', None)
+                   for k, t in (('general', 'Общее'), ('keys', 'Клавиши'), ('about', 'О программе'))])
+        s.line()
+        if self.tab == 'general':
+            now = CFG['mode'] or self.plan.get('mode')
+            s.text(tr('Режим'), look.DIM, 14)
+            s.buttons([(tr(t), k, 'on' if now == k else '', icon(i, 24)) for k, t, i in MODES], 38)
+            if CFG['mode'] and self.mode_due:
+                s.text(tr('Новый режим сработает со следующего снимка храма.'), look.DIM, 13)
+            s.text(tr('Язык'), look.DIM, 14)
+            s.buttons([(t, f'set:lang:{k}', 'on' if lang.language == k else '', None) for k, t in (('ru', 'Русский'), ('en', 'English'))])
+            s.text(tr('Размер панели'), look.DIM, 14)
+            s.buttons([(f'{n}%', f'set:size:{n}', 'on' if CFG['size'] == n else '', None) for n in (85, 100, 115, 130)])
+            s.row(tr('Список ходов рядом с храмом'), tr('Да' if CFG['list'] else 'Нет'), 'set:list', on=CFG['list'])
+            s.line()
+            s.buttons([(tr('Вернуть панель на место'), 'set:panel', '', None), (tr('Выйти из программы'), 'set:quit', '', None)])
+        elif self.tab == 'keys':
+            s.text(tr(self.note[0]) if self.note else tr('Нажми на строку, потом на новую клавишу. Esc отменяет.'),
+                   look.COLORS[self.note[1]] if self.note else look.DIM, 14)
+            for action, title in ACTIONS:
+                key = CFG['keys'][action]
+                value = tr('нажми клавишу…') if capture == action else key + (f" ({tr('занята')})" if key in taken else '') if key else tr('нет')
+                s.row(tr(title), value, f'set:key:{action}', on=capture == action, bad=key in taken,
+                      clear=f'set:clear:{action}' if key and action not in ('scan', 'settings') else None, dim=not key)
+            s.text(tr('Клавиши работают, только когда игра впереди.'), look.DIM, 13)
+            s.buttons([(tr('Вернуть клавиши как были'), 'set:keys', '', None)])
+        else:
+            s.text(tr(f'Версия {VERSION}'), look.GOLD, 17, True)
+            s.text(tr('Показывает прямо в игре, какую комнату храма куда ставить.'))
+            s.text(tr('Программа только смотрит на экран: в игре ничего не нажимает и память не читает.'), look.DIM, 14)
+            s.line()
+            if self.update:
+                s.text(tr(self.update[0]), look.COLORS[self.update[1]], bold=True)
+            new = self.update and self.update[2]
+            s.buttons([(tr('Открыть страницу загрузки'), 'set:open:new', 'main', None)] if new else [(tr('Проверить обновления'), 'set:check', 'main', None)])
+            s.row(tr('Проверять при запуске'), tr('Да' if CFG['updates'] else 'Нет'), 'set:updates', on=CFG['updates'])
+            s.line()
+            s.text(tr('Ходы считает Temple Solver, автор HonorCodes.'), size=14)
+            s.text(tr('Лицензия MPL-2.0. Проект не связан с Grinding Gear Games.'), look.DIM, 13)
+            s.buttons([(tr('Страница программы'), 'set:open:page', '', None), ('Temple Solver', 'set:open:solver', '', None)])
+        return self.setup.sheet(s)
 
     def edit_sheet(self, s, icon):
         e = self.plan['edit']
         kind = {'board': 'Клетка', 'hand': 'Карта', 'inventory': 'Медальон'}[e['key']]
-        s.picture(f"{kind} {e['at']}: что здесь?", shot['image'], e['spot'])
+        s.picture(f"{tr(kind)} {e['at']}: {tr('что здесь?')}", shot['image'], e['spot'])
         names = {f"type:{c['v']}": c['name'] for c in e['choices']}
         path = e['type'] == 'path'
         if path:
-            s.text('Куда ведёт дорога? Сверь с картинкой.', look.DIM, 14)
+            s.text(tr('Куда ведёт дорога? Сверь с картинкой.'), look.DIM, 14)
             if e.get('source'):
                 v = e['source']['value']
                 if e['source']['must'] and not v:
-                    s.text('Сначала выбери, откуда эта дорога:', look.WARN, 14)
-                s.buttons([('Карта дороги', 'source:original', 'on' if v == 'original' else '', None),
-                           ('Была комнатой', 'source:converted', 'on' if v == 'converted' else '', None)])
+                    s.text(tr('Сначала выбери, откуда эта дорога:'), look.WARN, 14)
+                s.buttons([(tr('Карта дороги'), 'source:original', 'on' if v == 'original' else '', None),
+                           (tr('Была комнатой'), 'source:converted', 'on' if v == 'converted' else '', None)])
             s.tiles([(f"mask:{m['v']}", look.path_icon(m['v'], s.px(38)), m['on']) for m in e['masks']])
         elif e['tiers']:
-            s.text(names.get('type:' + e['type'], '') + ': какой уровень?', look.TEXT, 15, True)
+            s.text(names.get('type:' + e['type'], '') + ': ' + tr('какой уровень?'), look.TEXT, 15, True)
             s.buttons([(t['label'], f"tier:{t['v']}", 'on' if t['on'] else '', None) for t in e['tiers']])
         s.line()
-        s.text(names.get(self.hover) or names.get('type:' + e['type']) or 'Выбери картинку', look.GOLD, 15, True)
+        s.text(names.get(self.panel.hover) or names.get('type:' + e['type']) or tr('Выбери картинку'), look.GOLD, 15, True)
         s.tiles([(f"type:{c['v']}", look.path_icon(15, s.px(36)) if c['v'] == 'path' else icon(c['icon'], 38), c['v'] == e['type'])
                  for c in e['choices']])
         s.line()
-        extra = ([('Пусто' if e['key'] == 'board' else 'Убрать', 'clear', '', None)] if e['clear'] else []) + \
-                ([('Как было', 'keep', '', None)] if e['keep'] else [])
+        extra = ([(tr('Пусто' if e['key'] == 'board' else 'Убрать'), 'clear', '', None)] if e['clear'] else []) + \
+                ([(tr('Как было'), 'keep', '', None)] if e['keep'] else [])
         if extra:
             s.buttons(extra)
-        s.buttons(([('Готово', 'save', 'main', None)] if e['save'] else []) +
-                  [('Другая клетка', 'back', '', None), ('Отмена', 'cancel', '', None)])
+        s.buttons(([(tr('Готово'), 'save', 'main', None)] if e['save'] else []) +
+                  [(tr('Другая клетка'), 'back', '', None), (tr('Закрыть'), 'cancel', '', None)])
 
     def pick_sheet(self, s, icon):
-        s.text('Нажми на клетку, карту или медальон, который прочитан неверно.', look.TEXT, 15)
+        s.text(tr('Нажми на клетку, карту или медальон, который прочитан неверно.'), look.TEXT, 15)
         t = self.target
-        s.text(russian_slot(t['title']) if t else 'Наведи мышь, чтобы увидеть, как это прочитано', look.GOLD if t else look.DIM, 15, bool(t))
+        s.text(lang.slot(t['title']) if t else tr('Наведи мышь, чтобы увидеть, как это прочитано'), look.GOLD if t else look.DIM, 15, bool(t))
         s.line()
-        s.buttons([('Готово, посчитать', 'apply', 'main', None), ('Отмена', 'cancel', '', None)])
+        s.buttons([(tr('Готово, посчитать'), 'apply', 'main', None), (tr('Закрыть'), 'cancel', '', None)])
 
 
 READING = 'Читаю храм…'
@@ -660,6 +866,21 @@ def similar(a, b):
 
 
 # ---------- запуск ----------
+def check_update():
+    """Спрашиваем у GitHub номер последнего выпуска. Ничего о пользователе не передаём и сами ничего не скачиваем."""
+    number = lambda v: [int(n) for n in re.findall(r'\d+', v)[:3]]
+    try:
+        ask = urllib.request.Request(f"https://api.github.com/repos/{CFG['project']}/releases/latest", headers={'User-Agent': 'TempleOverlay'})
+        with urllib.request.urlopen(ask, timeout=10) as answer:
+            tag = json.loads(answer.read())['tag_name']
+        new = number(tag) > number(VERSION)
+        ui.put(('update', f"Есть новая версия: {tag.lstrip('v')}" if new else 'У тебя последняя версия.', 'info', new))
+    except urllib.error.HTTPError as e:
+        ui.put(('update', 'Опубликованных версий пока нет.' if e.code == 404 else 'Не получилось проверить: нет связи с GitHub.', 'info', None))
+    except (OSError, ValueError, KeyError):
+        ui.put(('update', 'Не получилось проверить: нет связи с GitHub.', 'warn', None))
+
+
 def open_site():
     """Расчёт сайта идёт в невидимом браузере. Job закроет его вместе с программой, даже если она упадёт."""
     for exe in (r'C:\Program Files\Google\Chrome\Application\chrome.exe',
@@ -672,7 +893,7 @@ def open_site():
                 stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, creationflags=0x08000000)
             win32job.AssignProcessToJobObject(JOB, int(p._handle))
             return p
-    user32.MessageBoxW(0, 'Не найден Chrome или Edge: в нём идёт расчёт.', 'Храм', 0x30)
+    user32.MessageBoxW(0, tr('Не найден Chrome или Edge: в нём идёт расчёт.'), tr('Храм PoE2'), 0x30)
     raise SystemExit
 
 
@@ -688,22 +909,19 @@ JOB = make_job()
 
 
 def tray():
-    """Значок у часов: показать панель или выйти."""
+    """Значок у часов: настройки и выход."""
     def message(h, msg, w, l):
         if l == 0x0202:    # левый клик
-            ui.put(('key', 'overlay'))
+            ui.put(('key', 'settings:tray'))
         elif l == 0x0205:  # правый клик
             menu = win32gui.CreatePopupMenu()
-            win32gui.AppendMenu(menu, 0, 1, f"Панель  {CFG['overlay']}")
-            win32gui.AppendMenu(menu, 0, 3, 'Настройки')
-            win32gui.AppendMenu(menu, 0, 2, 'Выход')
+            win32gui.AppendMenu(menu, 0, 1, tr('Настройки'))
+            win32gui.AppendMenu(menu, 0, 2, tr('Выход'))
             win32gui.SetForegroundWindow(h)
             choice = win32gui.TrackPopupMenu(menu, 0x0100 | 0x0020, *win32gui.GetCursorPos(), 0, h, None)
             win32gui.DestroyMenu(menu)
-            if choice == 3:
-                subprocess.Popen(['notepad.exe', str(HERE / 'config.json')])
-            elif choice:
-                ui.put(('key', 'overlay') if choice == 1 else ('quit',))
+            if choice:
+                ui.put(('key', 'settings:tray') if choice == 1 else ('quit',))
         return 0
     c = win32gui.WNDCLASS()
     c.lpszClassName, c.lpfnWndProc = 'TempleTray', {0x0401: message}
@@ -711,10 +929,11 @@ def tray():
     h = win32gui.CreateWindow('TempleTray', 'Храм', 0, 0, 0, 0, 0, 0, 0, 0, None)
     size = 32
     picture = win32gui.LoadImage(0, str(CODE / 'icon.ico'), 1, size, size, 0x10)
-    icon = (h, 0, 1 | 2 | 4, 0x0401, picture, 'Храм PoE2')
+    icon = (h, 0, 1 | 2 | 4, 0x0401, picture, tr('Храм PoE2'))
     win32gui.Shell_NotifyIcon(0, icon)
-    win32gui.Shell_NotifyIcon(1, (h, 0, 0x10, 0x0401, picture, 'Храм PoE2',
-                                  f"Открой консоль храма в игре и нажми {CFG['scan']}. Выход здесь, правой кнопкой.", 10, 'Храм запущен'))
+    k = CFG['keys']
+    win32gui.Shell_NotifyIcon(1, (h, 0, 0x10, 0x0401, picture, tr('Храм PoE2'),
+                                  tr(f"В игре открой консоль храма и нажми {k['scan']}. Настройки: {k['settings']}."), 10, tr('Храм запущен')))
     atexit.register(lambda: win32gui.Shell_NotifyIcon(2, (h, 0)))
     win32gui.PumpMessages()
 
@@ -731,14 +950,15 @@ def main():
     try:
         server = Server(('127.0.0.1', PORT), Handler)
     except OSError:
-        user32.MessageBoxW(0, 'Программа уже запущена: её значок у часов. Если значка нет, порт занят (port в config.json).', 'Храм', 0x30)
+        user32.MessageBoxW(0, tr('Программа уже запущена: её значок у часов. Если значка нет, порт занят (port в config.json).'), tr('Храм PoE2'), 0x30)
         return
     threading.Thread(target=server.serve_forever, daemon=True).start()
     threading.Thread(target=hotkeys, daemon=True).start()
     app = Overlay()
     app.browser, app.browser_at = open_site(), time.time()
     threading.Thread(target=tray, daemon=True).start()
-    app.forced = True
+    if CFG['updates']:
+        threading.Thread(target=check_update, daemon=True).start()
     app.root.mainloop()
 
 

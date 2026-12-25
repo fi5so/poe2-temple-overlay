@@ -1,6 +1,6 @@
 cache/
 browser/
-panel.json
+/settings.json
 __pycache__/
 build/
 dist/

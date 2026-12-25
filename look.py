@@ -5,6 +5,8 @@ from functools import lru_cache
 
 from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageFont
 
+from lang import tr
+
 user32, gdi32 = ctypes.windll.user32, ctypes.windll.gdi32
 GOLD, TEXT, DIM, WARN, ERROR, TEAL, BLUE = '#ffd35c', '#efe4cb', '#a2957d', '#ffb454', '#ff7a6b', '#3fe0c0', '#6ccfff'
 COLORS = {'info': TEXT, 'warn': WARN, 'error': ERROR}
@@ -178,7 +180,7 @@ def draw_board(plan, width, icons, shot):
             d.polygon([(x, ny - r * .5), (x + r * .5, ny + r * .35), (x - r * .5, ny + r * .35)], fill='#15100a')
         else:
             d.text((x, ny), '?' if m.get('ask') else str(m['n']), font=font(r * 1.35, True), fill='#1b1305', anchor='mm')
-        label = m.get('name') or ('Улучшить' if m.get('up') else '')
+        label = m.get('name') or (tr('Улучшить') if m.get('up') else '')
         x = spot(m['i'])[0]
         if label and not future and not m.get('mask'):
             f = font(dx * .25 * S, True)
@@ -216,9 +218,9 @@ def draw_targets(targets, w, h):
 class Sheet:
     """Рисует панель сверху вниз и запоминает, где какие кнопки."""
 
-    def __init__(self, scale, icons, hover):
+    def __init__(self, scale, icons, hover, width=400):
         self.k, self.icons, self.hover = scale, icons, hover
-        self.w = int(400 * scale)
+        self.w = int(width * scale)
         self.pad = int(12 * scale)
         self.im = Image.new('RGBA', (self.w, int(1300 * scale)))
         self.d = ImageDraw.Draw(self.im)
@@ -290,6 +292,27 @@ class Sheet:
             self.hits.append(((x, self.y, x + w, self.y + k(h)), command))
             x += w + gap
         self.y += k(h) + k(5)
+
+    def row(self, title, value, command, on=False, bad=False, clear=None, dim=False):
+        """Строка настройки: название слева, значение кнопкой справа, крестик убирает значение."""
+        k, h = self.px, self.px(32)
+        top, mid, right = self.y, self.y + h / 2, self.w - self.pad
+        if self.hover in (command, clear) and self.hover:
+            self.d.rounded_rectangle([self.pad, top, right, top + h], k(6), fill=(90, 70, 30, 90))
+        self.d.text((self.pad + k(6), mid), title, font=font(k(15)), fill=TEXT, anchor='lm')
+        self.hits.append(((self.pad, top, right, top + h), command))
+        f = font(k(14), True)
+        edge = right - k(30 if clear else 5)
+        w = max(k(64), self.d.textlength(value, font=f) + k(20))
+        self.d.rounded_rectangle([edge - w, top + k(3), edge, top + h - k(3)], k(6), fill='#5a4518' if on else '#2b2214',
+                                 outline=ERROR if bad else GOLD if on else '#57462a', width=max(1, k(1.2)))
+        self.d.text((edge - w / 2, mid), value, font=f, fill=ERROR if bad else DIM if dim and not on else '#fff3d6', anchor='mm')
+        if clear:
+            cx, r = right - k(14), k(4)
+            for sign in (1, -1):
+                self.d.line([cx - r, mid - r * sign, cx + r, mid + r * sign], fill='#ffffff' if self.hover == clear else DIM, width=k(2))
+            self.hits.append(((right - k(28), top, right, top + h), clear))
+        self.y += h + k(3)
 
     def tiles(self, items, columns=8):
         """Сетка картинок-кнопок: (команда, картинка, выбрана)."""

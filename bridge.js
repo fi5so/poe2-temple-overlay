@@ -253,7 +253,7 @@
     sent = key
     post(body)
   }
-  const say = (message, level = 'info') => report({ message, level, done: true })
+  const say = (message, level = 'info') => queued || report({ message, level, done: true }) // ответ на устаревший снимок не нужен
 
   // ---------- награды Архитектора ----------
   let kit = null
@@ -422,8 +422,12 @@
     say(covered ? 'Подсказка закрыла ' + covered + ' плиток. Убери курсор с храма и сними ещё раз.' : '', covered ? 'warn' : 'info')
   }
 
+  let queued = false // F7 нажали, пока читался прошлый снимок
   async function runScan(again = false) {
-    if (busy) return
+    if (busy) {
+      queued = queued || !again
+      return
+    }
     busy = true
     kept = again ? scan : null
     stuck = picking = fixing = false
@@ -471,6 +475,10 @@
       say('Ошибка: ' + e.message, 'error')
     } finally {
       busy = false
+      if (queued) {
+        queued = false
+        setTimeout(runScan, 0)
+      }
     }
   }
 
@@ -481,7 +489,7 @@
   async function choose(act) {
     if (!rewards && act.startsWith('view:') && !reviewing()) return
     const b = $(`[data-act="${act}"]`)
-    if (!b || b.disabled) return say('Сейчас режим не сменить: сначала сними храм после забега.')
+    if (!b || b.disabled) return report() // сейчас не сменить: программа повторит после снимка
     b.click()
     await sleep(60)
     const solve = $('.controls [data-act="solve"]') // карты уже есть: считаем сразу

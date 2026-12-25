@@ -1,0 +1,120 @@
+"""Тексты на двух языках. Свои пишем по-русски, сайт отдаёт английские: переводим и то и другое на выбранный."""
+import ctypes
+import re
+
+language = 'ru'
+
+SITE = {
+    'Rerolled in game': 'Карты перекрутил', 'Skip reroll': 'Не перекручивать', 'Solve turn': 'Посчитать ход',
+    'Solve rush': 'Посчитать ран', 'Solve now': 'Посчитать', 'Update your temple': 'Забег', 'After Atziri': 'Забег',
+    'The Architect': 'Забег', 'Atziri': 'Забег', 'Match your temple': 'Новый храм', 'Future route': 'Что дальше',
+    'Rewards': 'Награды Архитектора', 'Keep building on your chain': 'Продолжай цепочку',
+    'Use Uromoti first': 'сначала Uromoti',
+}
+SITE_RULES = [
+    (r'^(?:Plan turn|Turn) (\d+)$', r'Ход \1'),
+    (r'^Upgrade (.+?) (I+V?) → (I+V?) (\w\d) with (\w+)$', r'Улучши \1 до \3 на \4 (медальон \5)'),
+    (r'^Protect · (\w+) (\w\d)$', r'Защити комнату на \2 (медальон \1)'),
+    (r'^Reroll (\d+) cards? · (\w+)$', r'Перекрути остальные карты: \1 (медальон \2)'),
+    (r'^Leave the central vault closed (.+)$', r'Не открывай центральный сундук: \1'),
+    (r'^Don’t use the (.+?) ((?:\w\d(?: · )?)+)$', r'Не трогай \1: \2'),
+    (r'^Build toward (\w\d)$', r'Веди цепочку к \1'),
+    (r'^Move the Architect$', 'Архитектор мешает цепочке: убей его, чтобы он переехал'),
+    (r'^Skip this hand.*$', 'Эту руку пропусти: зажми Ctrl и жми Run Temple'),
+    (r'^No changes needed\.$', 'Менять ничего не нужно'),
+    (r'^Spymaster at risk · (.+)$', r'Spymaster может пропасть: \1'),
+    (r'^Complete the ritual at (\w\d)\. Enter at (\w\d) and defeat Atziri\..*', r'Пройди ритуал на \1, войди через \2 и убей Атзири. Её медальоном открой хранилище.'),
+    (r'^E1 connected\. Royal Access at (\w\d) is next\.$', r'E1 подключена. Дальше Royal Access на \1'),
+    (r'^Connect the Architect at (\w\d) in a level 75\+ temple\.$', r'Веди дорогу к Архитектору на \1 (храм 75+)'),
+    (r'^Defeat the Architect at (\w\d)\. Open the console and choose Royal Access\.$', r'Убей Архитектора на \1 и возьми в наградах Royal Access'),
+    (r'^Don’t open the temple yet\..*$', 'Не запускай храм: сначала подключи дверь Атзири на E1'),
+]
+SLOTS = (('Check tile', 'не распознано'), ('Hidden by tooltip', 'закрыто подсказкой'), ('Empty', 'пусто'),
+         ('Check slot', 'Не распознано, место'), ('Used to be a room', 'была комнатой'))
+
+OWN = {
+    # панель
+    'Храм': 'Temple', 'Правка': 'Fix', 'Строим храм': 'Build temple', 'Кузницы': 'Smithies', 'Атзири': 'Atziri run',
+    'Считаю ход…': 'Solving the turn…', 'Читаю храм…': 'Reading the temple…', 'Улучшить комнату': 'Upgrade room', 'Улучшить': 'Upgrade',
+    'По желанию, нажми чтобы добавить:': 'Optional, click to add:', 'Этот ход': 'This turn', 'Что дальше': 'Future route',
+    'Отмена': 'Undo', 'Исправить': 'Fix', 'Закрыть': 'Cancel', 'Готово': 'Done', 'Готово, посчитать': 'Done, solve',
+    'Клетка': 'Tile', 'Карта': 'Card', 'Медальон': 'Medallion', 'что здесь?': 'what is it?', 'Что здесь?': 'What is it?',
+    'Куда ведёт дорога? Сверь с картинкой.': 'Where does the path lead? Match the picture.',
+    'Сначала выбери, откуда эта дорога:': 'First choose where this path came from:',
+    'Карта дороги': 'Path card', 'Была комнатой': 'Used to be a room', 'какой уровень?': 'which tier?', 'Выбери картинку': 'Pick a picture',
+    'Пусто': 'Empty', 'Убрать': 'Remove', 'Как было': 'Keep saved', 'Другая клетка': 'Another tile',
+    'Нажми на клетку, карту или медальон, который прочитан неверно.': 'Click the tile, card or medallion that was read wrong.',
+    'Наведи мышь, чтобы увидеть, как это прочитано': 'Hover to see how it was read',
+    # сообщения
+    'Окно игры не найдено или свёрнуто.': 'The game window is missing or minimised.',
+    'Снимок чёрный. Включи в игре оконный режим без рамки.': 'The capture is black. Switch the game to borderless windowed mode.',
+    'Запускаюсь, пара секунд…': 'Starting, a couple of seconds…',
+    'Сайт не ответил. Попробуй ещё раз.': 'The solver did not answer. Try again.',
+    'Храм не найден. Открой консоль храма так, чтобы был виден Атзири или вход.': 'No temple found. Open the temple console with Atziri or the entrance in view.',
+    'Ничего не изменилось.': 'Nothing changed.', 'Сейчас нажимать нечего.': 'Nothing to press right now.', 'Сначала сними храм.': 'Scan the temple first.',
+    'Что-то прочитано неверно: две одинаковые особые комнаты или лишняя карта. Нажми на неё.': 'Something was read wrong: a duplicate special room or an invalid card. Click it.',
+    'Снимок принят, но для расчёта нужен ещё шаг: нажми кнопку ниже.': 'The scan is in, but one more step is needed: press the button below.',
+    'Расчёт затянулся. Попробуй снять ещё раз.': 'Solving takes too long. Scan again.',
+    'Карт больше нет, запускай храм. После забега сними снова.': 'No cards left, run the temple. Scan again after the run.',
+    'Нажми в игре на любую карту награды, чтобы клетки подсветились зелёным, и сними храм ещё раз.': 'Click any reward card in the game so the tiles light up green, then scan again.',
+    'Royal Access не бери: безопасной клетки нет.': 'Do not take Royal Access: there is no safe tile.',
+    'Обязательных наград нет, выбери по желанию.': 'No must-have rewards, pick what you like.',
+    # настройки
+    'Настройки': 'Settings', 'Общее': 'General', 'Клавиши': 'Hotkeys', 'О программе': 'About', 'Режим': 'Mode', 'Язык': 'Language',
+    'Список ходов рядом с храмом': 'Move list next to the temple', 'Размер панели': 'Panel size', 'Да': 'On', 'Нет': 'Off',
+    'Вернуть панель на место': 'Reset panel position', 'Выйти из программы': 'Quit', 'Новый режим сработает со следующего снимка храма.': 'The mode applies from the next temple scan.',
+    'Прочитать храм': 'Read the temple', 'Окно настроек': 'Settings window', 'Спрятать или вернуть план': 'Hide or show the plan',
+    'Главная кнопка хода': 'Main turn button', 'Вторая кнопка хода': 'Second turn button', 'Этот ход / что дальше': 'This turn / future route',
+    'Исправить клетку': 'Fix a tile', 'Отменить ход': 'Undo turn', 'Режим «Строим храм»': 'Mode: Build temple', 'Режим «Кузницы»': 'Mode: Smithies', 'Режим «Атзири»': 'Mode: Atziri run',
+    'Нажми на строку, потом на новую клавишу. Esc отменяет.': 'Click a row, then press the new key. Esc cancels.',
+    'Клавиши работают, только когда игра впереди.': 'Hotkeys work only while the game is in front.',
+    'нажми клавишу…': 'press a key…', 'нет': 'none', 'занята': 'taken', 'Вернуть клавиши как были': 'Reset hotkeys',
+    'Букве, цифре или пробелу нужен Ctrl или Alt, иначе они перестанут работать в игре.': 'Letters, digits and Space need Ctrl or Alt, otherwise they stop working in the game.',
+    'Эта клавиша не подходит, попробуй другую.': 'This key cannot be used, try another one.',
+    'Без этой клавиши не обойтись: выбери другую.': 'This hotkey is required: choose another key.',
+    'Проверить обновления': 'Check for updates', 'Проверять при запуске': 'Check on start', 'Проверяю…': 'Checking…', 'У тебя последняя версия.': 'You have the latest version.',
+    'Опубликованных версий пока нет.': 'No published versions yet.', 'Не получилось проверить: нет связи с GitHub.': 'Could not check: GitHub is unreachable.',
+    'Открыть страницу загрузки': 'Open the download page',
+    'Показывает прямо в игре, какую комнату храма куда ставить.': 'Shows right in the game which temple room goes where.',
+    'Программа только смотрит на экран: в игре ничего не нажимает и память не читает.': 'It only looks at the screen: it never presses anything in the game or reads its memory.',
+    'Ходы считает Temple Solver, автор HonorCodes.': 'Moves are solved by Temple Solver by HonorCodes.',
+    'Лицензия MPL-2.0. Проект не связан с Grinding Gear Games.': 'MPL-2.0 licence. Not affiliated with Grinding Gear Games.',
+    'Страница программы': 'Project page', 'Храм запущен': 'Temple overlay is running', 'Выход': 'Quit', 'Храм PoE2': 'PoE2 temple',
+    'Программа уже запущена: её значок у часов. Если значка нет, порт занят (port в config.json).': 'Already running: see the icon near the clock. If there is no icon, the port is taken (port in config.json).',
+    'Не найден Chrome или Edge: в нём идёт расчёт.': 'Chrome or Edge was not found: the solver runs in it.',
+}
+OWN_RULES = [
+    (r'^Подсказка закрыла (\d+) плиток\..*$', r'A tooltip covered \1 tiles. Move the cursor off the temple and scan again.'),
+    (r'^Ошибка: (.*)$', r'Error: \1'),
+    (r'^Забег идёт\. Вернёшься, открой храм и нажми (.*)\.$', r'The run is on. When you are back, open the temple and press \1.'),
+    (r'^Открой консоль храма и нажми (.*)\.$', r'Open the temple console and press \1.'),
+    (r'^и ещё (\d+): номера на храме$', r'and \1 more: see the numbers on the temple'),
+    (r'^Клавиша (.*) занята другой программой\. Поменяй её в настройках\.$', r'\1 is taken by another program. Change it in the settings.'),
+    (r'^Есть новая версия: (.*)$', r'New version available: \1'),
+    (r'^Версия (.*)$', r'Version \1'),
+    (r'^В игре открой консоль храма и нажми (.*)\. Настройки: (.*)\.$', r'Open the temple console in the game and press \1. Settings: \2.'),
+    (r'^Прочитать храм  (.*)$', r'Read the temple  \1'),
+]
+
+
+def system():
+    """Русский для русской, украинской и белорусской Windows, остальным английский."""
+    return 'ru' if ctypes.windll.kernel32.GetUserDefaultUILanguage() & 0x3FF in (0x19, 0x22, 0x23) else 'en'
+
+
+def tr(text):
+    table, rules = (SITE, SITE_RULES) if language == 'ru' else (OWN, OWN_RULES)
+    if text in table:
+        return table[text]
+    for pattern, to in rules:
+        new, n = re.subn(pattern, to, text)
+        if n:
+            return new
+    return text
+
+
+def slot(title):
+    if language == 'ru':
+        for a, b in SLOTS:
+            title = title.replace(a, b)
+    return title

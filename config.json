@@ -1,14 +1,14 @@
 {
-  "scan": "F7",
-  "overlay": "F6",
-  "done": "Shift+F7",
-  "alt": "Ctrl+F7",
+  "keys": {"scan": "F7", "settings": "Shift+F7", "overlay": "F6", "done": "Ctrl+F7", "alt": "", "goal": "", "fix": "", "undo": "", "farm": "", "smithies": "", "rush": ""},
+  "language": "",
+  "mode": "",
+  "list": true,
+  "size": 100,
+  "updates": true,
+  "panel": [490, 40],
   "port": 8791,
   "game_title": "Path of Exile 2",
-  "friends": [
-    "Exiled Exchange 2"
-  ],
+  "friends": ["Exiled Exchange 2"],
   "site": "https://honorcodes.github.io/a-temple-solver/",
-  "panel_x": 490,
-  "panel_y": 40
+  "project": "fi5so/poe2-temple-overlay"
 }
