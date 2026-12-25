@@ -11,3 +11,5 @@
 *In-game overlay for the Vaal temple, Russian and English UI. Open the temple console, press F7. Settings: Shift+F7, medallions: F8.*
 
 Расчёт: [Temple Solver](https://github.com/HonorCodes/a-temple-solver), автор HonorCodes. Программа только смотрит на экран: в игре ничего не нажимает и память не читает. Проект не связан с Grinding Gear Games.
+
+[Инструкция](https://github.com/fi5so/poe2-temple-overlay#readme) · [Instructions in English](https://github.com/fi5so/poe2-temple-overlay/blob/main/README.en.md)

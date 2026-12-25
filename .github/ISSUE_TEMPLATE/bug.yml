@@ -1,0 +1,31 @@
+name: Ошибка / Bug
+description: Храм прочитан неверно, подсказка странная, программа не запускается / Wrong reading, odd hint, does not start
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: Что случилось / What happened
+      description: Что ты сделал, что увидел и чего ждал / What you did, what you saw and what you expected
+    validations:
+      required: true
+  - type: textarea
+    id: shot
+    attributes:
+      label: Скриншот консоли храма / Screenshot of the temple console
+      description: Перетащи картинку сюда. Закрой чат и всё личное, задача видна всем. / Drop the image here. Hide the chat and anything private, issues are public.
+  - type: input
+    id: version
+    attributes:
+      label: Версия программы / Overlay version
+      description: Shift+F7 → «О программе» / Shift+F7 → About
+      placeholder: 1.4.0
+    validations:
+      required: true
+  - type: input
+    id: screen
+    attributes:
+      label: Разрешение и язык игры / Game resolution and language
+      placeholder: 2560×1440, English
+    validations:
+      required: true
