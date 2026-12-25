@@ -69,6 +69,8 @@ You can change the hotkeys in the settings. They work only while the game is in 
 
 ![Clear for the Snake](docs/clean.en.jpg)
 
+**Crystal counter**: turn on "Crystal counter on screen" in the settings, and a small badge always shows your energised crystals, such as 14/60. The number comes from the Temple Console and from the Vaal Beacon tooltip on a map, where the crystal you are taking is already added. While the settings are open, you can drag the badge anywhere. Beacon tooltips are read only in the English game client. The counter takes a few percent of the CPU, so it is off by default.
+
 **Streaming or recording?** Turn on "Show on streams and screen recordings" in the settings: by default the overlay hides from screen capture, so viewers in Discord or OBS do not see it. Share the whole screen, not just the game window.
 
 **Auto mode (test)** is a checkbox in the settings: the overlay reads the temple by itself when the console opens, ticks off the rooms you placed and tells you when to press Run Temple. The last 30 screenshots of the reward screen and the open temple are kept only on your computer, in the `samples` folder, so the recognition can be checked.
@@ -88,9 +90,9 @@ Hover over a reward card in the game so that the green tiles light up on the tem
 | No hints after a run | the temple is still open. Close it with the red button at the bottom of the console |
 | Chrome or Edge not found | install one of them in its usual folder: the calculation runs in it |
 | Already running | it is in the tray, the chest icon may be hidden behind the arrow near the clock |
-| Panels are too big or too small | "Panel size" in the settings. If a panel is off the screen, press "Reset panel position" |
+| Panels are too big or too small | "Panel size" in the settings. If a panel is off the screen, press "Reset positions" |
 
-Tested on the English game client at 2560×1440. Recognition may fail at other resolutions and languages. Found a bug? [Open an issue](https://github.com/fi5so/poe2-temple-overlay/issues/new/choose) and attach a screenshot of the console.
+Tested on the English game client at 2560×1440, and on screenshots scaled to 1920×1080. Recognition may fail at other resolutions and languages. Found a bug? [Open an issue](https://github.com/fi5so/poe2-temple-overlay/issues/new/choose) and attach a screenshot of the console.
 
 ## Quit, update, remove
 

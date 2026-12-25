@@ -17,12 +17,13 @@ import win32gui
 import win32job
 from PIL import Image, ImageChops, ImageStat
 
+import crystals
 import lang
 import look
 import medallions
 from lang import tr
 
-VERSION = '1.6.0'
+VERSION = '1.6.1'
 NAME = 'Temple Builder Overlay'
 
 CODE = Path(__file__).resolve().parent  # файлы программы; в exe это временная папка
@@ -39,7 +40,8 @@ try:
 except (OSError, ValueError):
     pass
 lang.language = CFG['language'] or lang.system()
-DEFAULT_KEYS = json.loads((CODE / 'config.json').read_text(encoding='utf-8'))['keys']
+DEFAULT = json.loads((CODE / 'config.json').read_text(encoding='utf-8'))
+DEFAULT_KEYS, DEFAULT_PANEL = DEFAULT['keys'], DEFAULT['panel']
 PORT = CFG['port']
 SITE = CODE / 'site'      # есть только в версии для Microsoft Store: сайт внутри, программа ничего не скачивает
 STORE = SITE.exists()
@@ -48,7 +50,7 @@ ORIGIN = f'http://127.0.0.1:{PORT}'
 
 def save(**changes):
     CFG.update(changes)
-    keep = ('keys', 'language', 'mode', 'list', 'names', 'auto', 'tray', 'with_game', 'size', 'updates', 'stream', 'panel', 'bag')
+    keep = ('keys', 'language', 'mode', 'list', 'names', 'count', 'crystals', 'light', 'gems', 'auto', 'tray', 'with_game', 'size', 'updates', 'stream', 'panel', 'bag')
     MINE.write_text(json.dumps({k: CFG[k] for k in keep}, ensure_ascii=False, indent=2), encoding='utf-8')
 
 
@@ -478,6 +480,11 @@ class Glass:
         hidden = bool(user32.SetWindowDisplayAffinity(self.hwnd, 0 if CFG['stream'] else 0x11))
         self.secret = bool(from_window()) if CFG['stream'] else hidden
 
+    def through(self, on):
+        """Клики проходят сквозь окно в игру или достаются ему."""
+        style = user32.GetWindowLongW(self.hwnd, -20)
+        user32.SetWindowLongW(self.hwnd, -20, style | 0x20 if on else style & ~0x20)
+
     def raise_(self):
         user32.SetWindowPos(self.hwnd, -1, 0, 0, 0, 0, 0x0013)
 
@@ -497,7 +504,7 @@ class Pane(Glass):
         self.win.bind('<Motion>', lambda e: self.point(self.hit(e)))
         self.win.bind('<Leave>', lambda e: self.point(None))
         self.win.bind('<Button-1>', self.on_down)
-        self.win.bind('<B1-Motion>', lambda e: self.drag and self.moved(e.x_root - self.drag[0], e.y_root - self.drag[1], False))
+        self.win.bind('<B1-Motion>', lambda e: self.drag and self.slide(e.x_root - self.drag[0], e.y_root - self.drag[1]))
         self.win.bind('<ButtonRelease-1>', self.on_up)
 
     def hit(self, e):
@@ -512,12 +519,22 @@ class Pane(Glass):
     def on_down(self, e):
         g = self.grip
         if not self.hit(e) and g and g[0] <= e.x <= g[2] and g[1] <= e.y <= g[3]:
-            self.drag = (e.x, e.y)
+            self.drag, self.slid = (e.x, e.y), False
+
+    def slide(self, x, y):
+        """Пока тащат, двигаем только готовое окно: перерисовка на каждое движение мыши даёт рывки."""
+        if (x, y) != self.spot:
+            self.slid, self.spot = True, (x, y)
+            user32.SetWindowPos(self.hwnd, 0, x, y, 0, 0, 0x0015)
+
+    def show(self, image, x, y):
+        super().show(image, *(self.spot if self.drag and self.spot else (x, y)))
 
     def on_up(self, e):
         if self.drag:
-            self.moved(e.x_root - self.drag[0], e.y_root - self.drag[1], True)
-            self.drag = None
+            grip, self.drag = self.drag, None
+            if self.slid:
+                self.moved(e.x_root - grip[0], e.y_root - grip[1])
         elif self.hit(e):
             ui.put(('key', self.hit(e)))
 
@@ -572,6 +589,7 @@ class Overlay:
         w.bind('<Motion>', lambda e: self.set_target(self.nearest(e)))
         w.bind('<Leave>', lambda e: self.set_target(None))
         w.bind('<ButtonRelease-1>', lambda e: self.nearest(e) and ui.put(('key', 'edit:' + self.nearest(e)['act'])))
+        self.gems, self.gems_free = Pane(self.root, self.draw, self.move_gems), None    # счётчик кристаллов; двигается, пока открыты настройки
         self.hello = Glass(self.root, False)  # «запущен» при старте, мышь проходит насквозь
         self.root.after(50, self.pump)
         self.root.after(150, self.greet)
@@ -603,25 +621,31 @@ class Overlay:
         step()
 
     # ---------- мышь ----------
-    def move_panel(self, x, y, done):
+    def move_panel(self, x, y):
         h = game()
         if h:
             left, top, *_ = game_rect(h)
             CFG['panel'] = [max(0, x - left), max(0, y - top)]
-            if done:
-                save()
+            save()
         self.draw()
 
-    def move_pouch(self, x, y, done):
+    def move_pouch(self, x, y):
         h = game()
         if h:
             left, top, *_ = game_rect(h)
             CFG['bag'] = [max(0, x - left), max(0, y - top)]
-            if done:
-                save()
+            save()
         self.draw()
 
-    def move_setup(self, x, y, done):
+    def move_gems(self, x, y):
+        h = game()
+        if h:
+            left, top, *_ = game_rect(h)
+            CFG['gems'] = [max(0, x - left), max(0, y - top)]
+            save()
+        self.draw()
+
+    def move_setup(self, x, y):
         self.setup_spot = (x, y)
         self.draw()
 
@@ -648,12 +672,20 @@ class Overlay:
                 break
             dirty = True
             {'key': self.key, 'toast': self.say, 'report': self.report, 'quit': self.root.quit, 'bind': self.bind,
-             'refresh': lambda: None, 'update': self.updated, 'look': self.look}[kind](*data)
+             'refresh': lambda: None, 'crystals': self.count, 'light': save, 'update': self.updated, 'look': self.look}[kind](*data)
         if self.toast and time.time() > self.toast[2]:
             self.toast, dirty = None, True
         if dirty:
             self.draw()
         self.root.after(30, self.pump)
+
+    def count(self, number, limit, taking=0):
+        """Прочитали число кристаллов. Табличка маяка показывает, сколько было до него: добавляем тот, что сейчас берут.
+        Предел в табличке бывает закрыт, тогда он прежний."""
+        limit = limit or (CFG['crystals'] or [0, 60])[1]
+        number = min(number + taking, limit) if number <= limit else number
+        if [number, limit] != CFG['crystals'] and number <= limit:
+            save(crystals=[number, limit])
 
     def say(self, message, level='info', seconds=8):
         if self.hidden and message:
@@ -788,17 +820,17 @@ class Overlay:
         elif what == 'auto':
             save(auto=not CFG['auto'])
             self.console, self.before, self.placed, self.tries = False, None, [], 0
-        elif what in ('tray', 'with_game', 'names'):
+        elif what in ('tray', 'with_game', 'names', 'count'):
             save(**{what: not CFG[what]})
         elif what == 'stream':
             save(stream=not CFG['stream'])
-            for g in (self.board, self.panel, self.picker, self.setup, self.pouch, self.hello):
+            for g in (self.board, self.panel, self.picker, self.setup, self.pouch, self.hello, self.gems):
                 g.veil()
         elif what == 'size':
             save(size=int(value))
         elif what == 'panel':
             fresh = json.loads((CODE / 'config.json').read_text(encoding='utf-8'))
-            save(panel=fresh['panel'], bag=fresh['bag'])
+            save(panel=fresh['panel'], bag=fresh['bag'], gems=fresh['gems'])
         elif what == 'key':
             if capture == value:
                 capture = None
@@ -1057,7 +1089,32 @@ class Overlay:
         needed = CFG['list'] or p.get('edit') or p.get('pick') or p.get('primary') or p.get('alt') or p.get('rewards') or self.key_due or self.ready()
         self.draw_panel(rect if (temple and needed) or (h and self.toast and not self.opened) else None, temple)
         self.draw_pouch(rect if self.pouch_open else None)
+        self.draw_gems(rect if CFG['count'] else None)
         self.draw_setup(rect)
+
+    def draw_gems(self, rect):
+        """Сколько кристаллов было, когда число видели последний раз. Внизу правее центра: там пусто и на карте, и в консоли."""
+        if not rect:
+            return self.gems.hide()
+        number, limit = CFG['crystals'] or [None, 60]
+        free = bool(self.opened)
+        if free != self.gems_free:
+            self.gems_free = free
+            self.gems.through(not free)
+            self.gems.win.configure(cursor='fleur' if free else '')
+        key = json.dumps([number, limit, lang.language, CFG['size'], CFG['gems'], free, rect])
+        if key != self.gems.key or not self.gems.shown:
+            self.gems.key = key
+            if number is None:
+                text, note, full = f'?/{limit}', tr('открой консоль храма'), False
+            else:
+                full = number > max(limit - RUN, RUN - 1)
+                text, note = f'{number}/{limit}', tr('пора в храм') if full else ''
+            image = look.gems(text, note, full, self.scale(rect), free)
+            self.gems.grip = (0, 0, *image.size)
+            w, h = rect[2] - rect[0], rect[3] - rect[1]
+            x, y = CFG['gems'] or (w // 2 + int(h * .175), h - image.height - int(h * .02))
+            self.gems.show(image, rect[0] + max(0, min(x, w - image.width)), rect[1] + max(0, min(y, h - image.height)))
 
     def draw_pouch(self, rect):
         """Какие медальоны поднимать. Экран не читает: сумку знает по последнему снимку консоли."""
@@ -1130,8 +1187,10 @@ class Overlay:
     def draw_panel(self, rect, temple):
         if not rect:
             return self.panel.hide()
-        x = rect[0] + max(0, min(CFG['panel'][0], rect[2] - rect[0] - 150))
-        y = rect[1] + max(0, min(CFG['panel'][1], rect[3] - rect[1] - 60))
+        # своё место между картами и храмом задано для высоты 1440, на других экранах сдвигаем вместе с интерфейсом игры
+        k = (rect[3] - rect[1]) / 1440 if CFG['panel'] == DEFAULT_PANEL else 1
+        x = rect[0] + max(0, min(int(CFG['panel'][0] * k), rect[2] - rect[0] - 150))
+        y = rect[1] + max(0, min(int(CFG['panel'][1] * k), rect[3] - rect[1] - 60))
         p = {k: v for k, v in self.plan.items() if k not in ('geometry', 'route', 'rooms', 'message', 'level', 'done')} if temple else None
         key = json.dumps([p, self.key_due, self.toast and self.toast[:2], self.panel.hover, self.target, CFG['keys'], CFG['size'], self.placed, self.pouch_open, CFG['auto'], lang.language, rect, x, y])
         if key == self.panel.key and self.panel.shown:
@@ -1141,7 +1200,7 @@ class Overlay:
 
     @staticmethod
     def scale(rect):
-        return max(.75, (rect[3] - rect[1]) / 1440) * CFG['size'] / 100
+        return max(.88, (rect[3] - rect[1]) / 1440) * CFG['size'] / 100  # на 1080p мельче .88 текст уже не прочесть
 
     def sheet(self, scale, temple):
         p, s = self.plan, look.Sheet(scale, self.icons, self.panel.hover)
@@ -1239,6 +1298,9 @@ class Overlay:
             s.text(tr('Сам читает храм, когда открыта консоль, и говорит, когда жать Run Temple.'), look.DIM, 13)
             s.check(tr('Список ходов рядом с храмом'), 'set:list', CFG['list'])
             s.check(tr('Номера комнат на храме'), 'set:names', CFG['names'])
+            s.check(tr('Счётчик кристаллов на экране'), 'set:count', CFG['count'])
+            if CFG['count']:
+                s.text(tr('Пока открыты настройки, счётчик можно перетащить мышкой.'), look.DIM, 13)
             s.check(tr('Показывать на стриме и записи экрана'), 'set:stream', CFG['stream'])
             s.line()
             s.text(tr('Сворачивание и закрытие'), look.DIM, 14)
@@ -1246,7 +1308,7 @@ class Overlay:
             s.check(tr('Выключаться после закрытия игры'), 'set:with_game', CFG['with_game'])
             s.text(tr('Выключить сразу: правой кнопкой по сундуку у часов, потом «Выход».'), look.DIM, 13)
             s.line()
-            s.buttons([(tr('Медальоны'), 'medals', 'on' if self.pouch_open else '', None), (tr('Вернуть панель на место'), 'set:panel', '', None)])
+            s.buttons([(tr('Медальоны'), 'medals', 'on' if self.pouch_open else '', None), (tr('Вернуть всё на место'), 'set:panel', '', None)])
         elif self.tab == 'keys':
             s.text(tr(self.note[0]) if self.note else tr('Нажми на строку, потом на новую клавишу. Esc отменяет.'),
                    look.COLORS[self.note[1]] if self.note else look.DIM, 14)
@@ -1371,7 +1433,9 @@ def is_console(image):
 # Нижняя кнопка консоли, пока храм строится: «Place a Room» и «Run Temple». После забега там «Close Temple»:
 # храм ещё открыт, и подсказки к следующему ходу появятся только после закрытия.
 BUTTON = ('center', 1080, 1297, 1480, 1342), (50, 6), 'RGB'
+DIGITS = ('center', 1262, 1370, 1330, 1396), (68, 26)      # число кристаллов в консоли
 COUNTER = ('center', 1235, 1365, 1345, 1400), (44, 14)
+RUN = 6     # кристаллов на один забег
 OPEN = 'Храм ещё открыт. Закрой его кнопкой внизу, и я посчитаю следующий ход.'
 KEEP = 'Не закрывай храм без Royal Access: убей Архитектора, вернись к консоли и возьми эту карту.'
 KILL = re.compile('^Defeat the Architect at|Reach the Architect this turn')     # решатель ведёт к Архитектору в этом же забеге
@@ -1599,6 +1663,42 @@ class Server(ThreadingHTTPServer):
         pass  # браузер оборвал загрузку, это не ошибка
 
 
+console = {'shown': False}
+
+
+def count_crystals():
+    """Следит за числом кристаллов: в консоли оно внизу, на карте на долю секунды всплывает в табличке маяка."""
+    checked = rested = 0
+    while True:
+        time.sleep(.05)     # табличка живёт меньше двух десятых секунды
+        try:
+            h = in_front() if CFG['count'] else None
+            if not h:
+                time.sleep(.4)
+                continue
+            rect, now = game_rect(h), time.time()
+            if now - checked > .8:
+                checked, console['shown'] = now, console_shown(rect)
+                strip = console['shown'] and piece(rect, *DIGITS)
+                got = strip and crystals.read(strip)
+                if got and abs(crystals.light(strip) - CFG['light']) > .03:    # подстраиваемся под яркость экрана
+                    CFG['light'] = crystals.light(strip)
+                    ui.put(('light',))
+            elif console['shown'] or now < rested:
+                continue
+            else:
+                # низ экрана не нужен: там панель умений. Снимаем сам экран: снимок окна для стрима дороже
+                w, hgt = rect[2] - rect[0], (rect[3] - rect[1]) * 5 // 6
+                image = snap(w, hgt, lambda dc, screen: win32gui.BitBlt(dc, 0, 0, w, hgt, screen, rect[0], rect[1], 0x00CC0020))
+                k = 1440 / (rect[3] - rect[1])
+                got = crystals.beacon(image if k == 1 else image.convert('L').resize((round(w * k), round(hgt * k)), Image.BICUBIC), CFG['light'], 1 if k > 1 else 2)
+                rested = now + 1 if got else 0
+            if got:
+                ui.put(('crystals', *got, 0 if console['shown'] else 1))
+        except (OSError, ValueError, win32gui.error):
+            time.sleep(1)
+
+
 def warm():
     """Значки медальонов заранее, чтобы список открывался сразу."""
     for name in medallions.ART.values():
@@ -1625,6 +1725,7 @@ def main():
     app.browser, app.browser_at = open_site(), time.time()
     threading.Thread(target=tray, daemon=True).start()
     threading.Thread(target=eyes, daemon=True).start()
+    threading.Thread(target=count_crystals, daemon=True).start()
     if updated:
         threading.Thread(target=clear_old, daemon=True).start()
     if CFG['updates'] and not STORE:  # сразу после обновления второй раз не ставим, иначе ошибка в выпуске закружит программу

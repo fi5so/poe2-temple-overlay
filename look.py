@@ -243,6 +243,21 @@ def medal(d, x, y, r, lock, color):
         d.rectangle([x - r * .2, y - r * .05, x + r * .2, y + r * .55], fill=dark)
 
 
+def gems(count, note, full, k, free=False):
+    """Плашка счётчика: красный кристалл, число и пояснение, если оно нужно."""
+    px, big, small = lambda v: int(v * k), font(int(19 * k), True), font(int(15 * k))
+    wide, more = big.getlength(count), small.getlength(note) + px(10) if note else 0
+    im = Image.new('RGBA', (int(px(40) + wide + more + px(12)), px(34)))
+    d = ImageDraw.Draw(im)
+    d.rounded_rectangle((0, 0, im.width - 1, im.height - 1), px(8), (16, 13, 10, 225), GOLD if free else WARN if full else '#6b5836', px(2) if free else 1)
+    x, y, r = px(21), im.height / 2, px(10)
+    d.polygon([(x, y - r), (x + r * .7, y), (x, y + r), (x - r * .7, y)], '#d3222a', '#ff9a8a')
+    d.text((px(37), y), count, WARN if full else TEXT, big, 'lm')
+    if note:
+        d.text((px(47) + wide, y), note, WARN if full else DIM, small, 'lm')
+    return im
+
+
 def draw_targets(targets, w, h):
     """Правка: рамки на всём, что можно нажать. Заливка почти невидимая, но мышь её чувствует."""
     im = Image.new('RGBA', (w * 2, h * 2))

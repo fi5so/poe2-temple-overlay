@@ -8,6 +8,14 @@ In-game overlay for the Vaal temple in Path of Exile 2: shows right on the tiles
 - Auto mode (test): reads the temple by itself when the console opens.
 - English and Russian, your own hotkeys (Shift+F7).
 
+**New in 1.6.1**
+
+- Crystal counter: a small badge with your energised crystals, such as 14/60, always on screen. It updates in the Temple Console and when a Vaal Beacon tooltip pops up on a map. Off by default, turn it on in the settings. Needs the English game client on maps and takes a few percent of the CPU.
+- While the settings are open, you can drag the counter to any place.
+- 1920×1080: the panel no longer covers the top of the temple and its text is larger. If you moved the panel before, press "Reset positions" in the settings.
+- Windows move smoothly when you drag them.
+- A clearer hint for the Estazunti medallion.
+
 **New in 1.6.0**
 
 - Tile numbers (E4, F7) on the temple, the same as in the hints. Tiles named in the hints are highlighted. Can be turned off in the settings.

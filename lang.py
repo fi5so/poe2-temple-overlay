@@ -119,8 +119,11 @@ OWN = {
     'Настройки': 'Settings', 'Общее': 'General', 'Клавиши': 'Hotkeys', 'О программе': 'About', 'Режим': 'Mode', 'Язык': 'Language',
     'Показывать на стриме и записи экрана': 'Show on streams and screen recordings',
     'Номера комнат на храме': 'Room numbers on the temple',
+    'Счётчик кристаллов на экране': 'Crystal counter on screen',
+    'Пока открыты настройки, счётчик можно перетащить мышкой.': 'While the settings are open, you can drag the counter with the mouse.',
+    'пора в храм': 'time to run', 'открой консоль храма': 'open the Temple Console',
     'Список ходов рядом с храмом': 'Move list next to the temple', 'Размер панели': 'Panel size',
-    'Вернуть панель на место': 'Reset panel position', 'Новый режим сработает со следующего снимка храма.': 'The mode applies from the next temple scan.',
+    'Вернуть всё на место': 'Reset positions', 'Новый режим сработает со следующего снимка храма.': 'The mode applies from the next temple scan.',
     'Авторежим (тест)': 'Auto mode (test)',
     'Какие медальоны брать': 'Which medallions to take', 'Медальоны': 'Medallions', 'бери': 'take', 'хватит': 'enough', 'не бери': 'skip',
     'добавляет комнату': 'adds a room', 'меняет неразложенные карты': 'rerolls unplaced cards', '+1 уровень комнате': '+1 tier to a room',
@@ -204,6 +207,7 @@ OWN_RULES = [
     (r'^Есть новая версия: (.*)\. Нажми (.*), там кнопка «Обновить сейчас»\.$', r'New version available: \1. Press \2, then "Update now".'),
     (r'^Есть новая версия: (.*)$', r'New version available: \1'),
     (r'^Версия (.*)$', r'Version \1'),
+    (r'^Estazunti · Architect\s*Use before opening the temple\s*(\w\d)$', r'Use Estazunti on the Architect at \1, then run the temple'),
     (r'^Прочитать храм  (.*)$', r'Read the temple  \1'),
 ]
 
