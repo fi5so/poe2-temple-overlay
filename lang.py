@@ -118,6 +118,7 @@ OWN = {
     'Обновления ставит Microsoft Store.': 'Microsoft Store installs the updates.',
     'Настройки': 'Settings', 'Общее': 'General', 'Клавиши': 'Hotkeys', 'О программе': 'About', 'Режим': 'Mode', 'Язык': 'Language',
     'Показывать на стриме и записи экрана': 'Show on streams and screen recordings',
+    'Номера комнат на храме': 'Room numbers on the temple',
     'Список ходов рядом с храмом': 'Move list next to the temple', 'Размер панели': 'Panel size',
     'Вернуть панель на место': 'Reset panel position', 'Новый режим сработает со следующего снимка храма.': 'The mode applies from the next temple scan.',
     'Авторежим (тест)': 'Auto mode (test)',
@@ -166,7 +167,18 @@ OWN = {
     'Программа уже запущена: её значок у часов. Если значка нет, порт занят (port в config.json).': 'Already running: see the icon near the clock. If there is no icon, the port is taken (port in config.json).',
     'Не найден Chrome или Edge: в нём идёт расчёт.': 'Chrome or Edge was not found: the solver runs in it.',
 }
+ARCHITECT = {'он на пути змейки': 'he is on the Snake route', 'цепочка упёрлась в него слишком рано': 'the chain ran into him too early'}
+OWN['Отдай'] = 'Sacrifice'
+OWN['Карту Sacrifice Room не применяй: выгодной комнаты нет.'] = "Don't use the Sacrifice Room card: no room is worth giving up."
+OWN['Карту Sacrifice Room не применяй: нет подключённого Sacrificial Chamber ниже III.'] = "Don't use the Sacrifice Room card: no connected Sacrificial Chamber below tier III."
 OWN_RULES = [
+    (r'^Карта Sacrifice Room: отдай (.+) на (\w\d), (.+) на (\w\d) станет (I+)\.(?: Если игра не даёт, то (.+) на (\w\d)\.)?$',
+     lambda m: f'Sacrifice Room card: give up {m[1]} at {m[2]}, {m[3]} at {m[4]} becomes {m[5]}.' + (f' If the game refuses, {m[6]} at {m[7]}.' if m[6] else '')),
+    (r'^Архитектор на (\w\d) стоит плохо: (.+?)\. (.*)$', lambda m: f'Architect at {m[1]} is badly placed: ' + ARCHITECT.get(m[2], re.sub(r'^\D+', 'he cuts off space for rooms: ', m[2])) + '. ' + tr(m[3])),
+    (r'^Убей его, он переедет\. Шанс на место лучше: (.*)$', r'Kill him and he will move. Chance of a better spot: \1'),
+    (r'^Доведи дорогу и убей, он переедет\. Шанс на место лучше: (.*)$', r'Reach and kill him, he will move. Chance of a better spot: \1'),
+    (r'^Пока не убивай: потеря комнат дороже\.$', "Don't kill him yet: losing rooms costs more."),
+    (r'^Но переезд вряд ли поможет: шанс (.*)$', r'Moving him is unlikely to help: \1 chance'),
     (r'^Убей Архитектора и возьми в консоли карту Royal Access\. Наведи на неё курсор и нажми (.*): покажу, куда поставить\.$', r'Kill the Architect and take the Royal Access card in the console. Hover it and press \1: I will show where to place it.'),
     (r'^Убил Архитектора\? Обязательно возьми карту Royal Access\. Наведи на неё курсор и нажми (.*): покажу, куда поставить\.$', r'Architect dead? You must take the Royal Access card. Hover it and press \1: I will show where to place it.'),
     (r'^Возьми в консоли карту Royal Access, это ключ к Атзири\. Наведи на неё курсор и нажми (.*): покажу, куда поставить\.$', r'Take the Royal Access card in the console, it is the key to Atziri. Hover it and press \1: I will show where to place it.'),

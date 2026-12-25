@@ -19,7 +19,7 @@ body:
     attributes:
       label: Overlay version / Версия программы
       description: Shift+F7 → About / «О программе»
-      placeholder: 1.5.2
+      placeholder: 1.6.0
     validations:
       required: true
   - type: input

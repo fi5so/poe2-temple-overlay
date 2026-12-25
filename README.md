@@ -17,6 +17,8 @@ An in-game overlay for the Vaal temple in Path of Exile 2. Press a key: it takes
 - shows which rooms to place on the temple, and in what order;
 - tells you where to use protection and upgrade medallions;
 - places the Architect's rewards;
+- tells you when the Architect stands in a bad spot and whether to kill him so that he moves;
+- tells you which room to give up for a Sacrifice Room card;
 - heads for Atziri or builds Smithies if you pick that mode;
 - helps you clear the temple to build a Snake: one long chain of rooms;
 - tells you during a run which medallions to pick up and which to skip.
@@ -41,6 +43,8 @@ There is no plan on the screen until you press F7. It stays while the console is
 | Green arrow | use an upgrade medallion here (Quipolatl) |
 | Teal tiles | the way to the boss, dashed ones are still empty |
 | Red cross | this room blocks the Snake and has to go |
+| Red cross with "Sacrifice" | use the Sacrifice Room card on this room |
+| E4, F7 and so on | tile numbers, the same as in the hints. Tiles named in the hints are highlighted. Can be turned off in the settings |
 
 ## Hotkeys
 

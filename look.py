@@ -127,7 +127,8 @@ def draw_board(plan, width, icons, shot):
     g = plan.get('geometry')
     marks, route = plan.get('marks', []), plan.get('route', [])
     medals, clear = plan.get('medals', []), plan.get('clear') or []
-    if not g or not (marks or route or medals or clear):
+    rooms, named = plan.get('rooms') or [], plan.get('named') or {}
+    if not g or not (marks or route or medals or clear or rooms):
         return None
     gx, gy, dx, dy = (g[k] * width for k in ('x', 'y', 'dx', 'dy'))
     x0, y0 = int(gx - 9.6 * dx), max(0, int(gy - 1.9 * dy))
@@ -198,9 +199,22 @@ def draw_board(plan, width, icons, shot):
         if m['loot']:
             label(x, y + dy * .98 * S, tr('Забери'), color)
         else:
+            if m.get('give'):
+                label(x, y + dy * .98 * S, tr('Отдай'), color)
             for sign in (1, -1):
                 d.line([x - dx * .42 * S, y - dy * .42 * S * sign, x + dx * .42 * S, y + dy * .42 * S * sign], fill=color, width=9)
     placed = {m['i']: m for m in marks}
+    if rooms:  # номер клетки, как в подсказках: внизу внутри ромба, где нет других меток
+        for i in sorted({*rooms, *placed}):
+            x, y = spot(i)
+            y += dy * .5 * S
+            at = 'ABCDEFGHI'[i % 9] + str(i // 9 + 1)
+            told = at in named
+            f = font(dx * (.27 if told else .21) * S, True)
+            b = d.textbbox((x, y), at, font=f, anchor='mm')
+            edge = (WARN if named[at] else GOLD) if told else None
+            d.rounded_rectangle([b[0] - 9, b[1] - 6, b[2] + 9, b[3] + 6], 9, fill=edge or (21, 16, 10, 205))
+            d.text((x, y), at, font=f, fill='#1b1305' if told else '#e6d9b8', anchor='mm')
     for m in medals:  # медальон на клетку: значок на правой верхней грани, номер хода остаётся слева
         mark, lock = placed.get(m['i']), m['kind'] == 'lock'
         if mark and mark.get('up') and not lock:

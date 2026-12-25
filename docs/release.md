@@ -8,6 +8,15 @@ In-game overlay for the Vaal temple in Path of Exile 2: shows right on the tiles
 - Auto mode (test): reads the temple by itself when the console opens.
 - English and Russian, your own hotkeys (Shift+F7).
 
+**New in 1.6.0**
+
+- Tile numbers (E4, F7) on the temple, the same as in the hints. Tiles named in the hints are highlighted. Can be turned off in the settings.
+- The Sacrifice Room card is recognised: the overlay shows which room to give up.
+- Build temple: a hint when the Architect stands in a bad spot, whether to kill him so that he moves, and an estimated chance of a better one.
+- Fixed: it no longer suggests upgrading a room that already had an upgrade medallion.
+- Fixed: outside Auto mode the overlay no longer saves screenshots of the open temple on your computer.
+- "Medallions" button on the main panel.
+
 **New in 1.5.2**
 
 - Updates by itself: on start the overlay downloads the new version, replaces itself and restarts. You can turn it off in Settings → About and use the "Update now" button there. This works for updates after 1.5.2; to get 1.5.2 itself, download the exe once by hand.

@@ -22,7 +22,7 @@ import look
 import medallions
 from lang import tr
 
-VERSION = '1.5.2'
+VERSION = '1.6.0'
 NAME = 'Temple Builder Overlay'
 
 CODE = Path(__file__).resolve().parent  # файлы программы; в exe это временная папка
@@ -48,7 +48,7 @@ ORIGIN = f'http://127.0.0.1:{PORT}'
 
 def save(**changes):
     CFG.update(changes)
-    keep = ('keys', 'language', 'mode', 'list', 'auto', 'tray', 'with_game', 'size', 'updates', 'stream', 'panel', 'bag')
+    keep = ('keys', 'language', 'mode', 'list', 'names', 'auto', 'tray', 'with_game', 'size', 'updates', 'stream', 'panel', 'bag')
     MINE.write_text(json.dumps({k: CFG[k] for k in keep}, ensure_ascii=False, indent=2), encoding='utf-8')
 
 
@@ -152,6 +152,33 @@ def send(command):
 FIXES = [(b"    const medal = ids.get(name)\n    if (medal === 'add' ||",
           b"    const medal = ids.get(name)\n    const [room, alike] = roomIcon(x, y, dx)\n"
           b"    if (alike > score && alike > 0.58 && medallionRooms.includes(room)) return 'add:' + room\n    if (medal === 'add' ||"),
+         # Комнату можно улучшить медальоном один раз, и после этого игра пишет её уровень зелёным, а не жёлтым.
+         # Сайт цвет не смотрит и советовал улучшать повторно. (синий-красный)/сумма: у зелёных около 0, у жёлтых ниже -0.05.
+         (b"      board[i] = { id, t: tier }\n",
+          b"      board[i] = { id, t: tier, ...(tier > minimum(id) ? { upgraded: greenTier(image, cx, cy, dx, dy) } : {}) }\n"),
+         (b"export function readLayout(",
+          b"function greenTier({ w, pixels }, x, y, dx, dy) {\n  const dots = []\n"
+          b"  for (let j = Math.round(y + 0.225 * dy); j <= y + 0.39 * dy; j++)\n"
+          b"    for (let i = Math.round(x + 0.08 * dx); i <= x + 0.57 * dx; i++) dots.push((j * w + i) * 4)\n"
+          b"  dots.sort((a, b) => pixels[b + 1] - pixels[a + 1])\n  let tint = 0\n  let all = 1\n"
+          b"  for (const k of dots.slice(0, Math.max(6, dots.length / 12))) {\n    tint += pixels[k + 2] - pixels[k]\n"
+          b"    all += pixels[k] + pixels[k + 1] + pixels[k + 2]\n  }\n  return tint / all > -0.03\n}\n\nexport function readLayout("),
+         (b"  if (same) return recordedRoom({ ...same, t, mask })\n",
+          b"  const used = typeof card.upgraded === 'boolean' ? { upgraded: card.upgraded || (t === 4 ? false : undefined) } : {}\n"
+          b"  if (same) return recordedRoom({ ...same, t, mask, ...used })\n"),
+         (b"  return recordedRoom(tile(id, t, mask))\n}\n\nfunction readBoard", b"  return recordedRoom({ ...tile(id, t, mask), ...used })\n}\n\nfunction readBoard"),
+         # Карту Sacrifice Room в руке сайт не ждёт и путает с другими. Узнаём по красному ромбу внутри:
+         # доля красного у неё 0.33, у остальных карт до 0.07 (проверено на 930 местах снимков).
+         (b"          const [id, score] = roomIcon(x, y, size / 2.2)\n          if (score > 0.6) return offered",
+          b"          if (redCard(image, x, y, size / 2.2)) return tile('sacrificial')\n"
+          b"          const [id, score] = roomIcon(x, y, size / 2.2)\n          if (score > 0.6) return offered"),
+         (b"function pathMask({ w, h, g }",
+          b"function redCard({ w, h, pixels }, x, y, dx) {\n  let red = 0\n  let all = 1\n"
+          b"  for (let j = -Math.floor(0.7 * dx); j <= 0.7 * dx; j++)\n    for (let i = -Math.floor(0.82 * dx); i <= 0.82 * dx; i++) {\n"
+          b"      const d = Math.abs(i) / dx + Math.abs(j) / 0.84 / dx\n      const u = Math.round(x + i)\n      const v = Math.round(y + j)\n"
+          b"      if (d < 0.5 || d > 0.8 || u < 0 || v < 0 || u >= w || v >= h) continue\n      const k = 4 * (v * w + u)\n"
+          b"      red += pixels[k] - pixels[k + 1]\n      all += pixels[k] + pixels[k + 1] + pixels[k + 2]\n    }\n  return red / all > 0.2\n}\n\n"
+          b"function pathMask({ w, h, g }"),
          # Комната не принимает рядом вторую такую же усиливающую комнату: игра не даёт поставить вторые Golem Works
          # к той же кузнице. Проверено по снимкам игры (баги 27, 29 и 34 на сайте решателя и наш храм).
          (b"function extendsAlternatingChain(board, from, id) {\n  const source = board[from].id\n",
@@ -711,7 +738,7 @@ class Overlay:
 
     def temple_is_open(self):
         self.finished, self.on_screen, self.asked = True, False, time.time()
-        if shot['image']:
+        if shot['image'] and CFG['auto']:
             keep_sample('open')
         self.say(KEEP if self.key_due else OPEN, 'warn' if self.key_due else 'info', 12)
 
@@ -761,7 +788,7 @@ class Overlay:
         elif what == 'auto':
             save(auto=not CFG['auto'])
             self.console, self.before, self.placed, self.tries = False, None, [], 0
-        elif what in ('tray', 'with_game'):
+        elif what in ('tray', 'with_game', 'names'):
             save(**{what: not CFG[what]})
         elif what == 'stream':
             save(stream=not CFG['stream'])
@@ -1083,10 +1110,14 @@ class Overlay:
             return self.board.hide()
         p, edit = self.plan, self.plan.get('edit')
         if edit:  # показываем, о какой клетке вопрос
-            p = {**p, 'route': [], 'medals': [], 'clear': [], 'view': 'plan', 'marks': [{'i': edit['i'], 'ask': True, 'name': tr('Что здесь?')}] if edit['key'] == 'board' else []}
+            p = {**p, 'route': [], 'medals': [], 'clear': [], 'rooms': [], 'view': 'plan', 'marks': [{'i': edit['i'], 'ask': True, 'name': tr('Что здесь?')}] if edit['key'] == 'board' else []}
         if self.placed and p.get('view') != 'goal':  # поставленное больше не загораживаем
             p = {**p, 'marks': [m for m in p.get('marks', []) if m['i'] not in self.placed]}
-        key = json.dumps([p.get('geometry'), p.get('marks'), p.get('medals'), p.get('route'), p.get('view'), p.get('clear'), lang.language, rect])
+        if not CFG['names']:
+            p = {**p, 'rooms': []}
+        # комнаты, о которых говорят подсказки, выделяем
+        p = {**p, 'named': {c: bool(r.get('warn')) for r in p.get('rows', []) for c in re.findall(r'\b[A-I][1-9]\b', r['text'])}}
+        key = json.dumps([p.get('rooms'), p['named'], p.get('geometry'), p.get('marks'), p.get('medals'), p.get('route'), p.get('view'), p.get('clear'), lang.language, rect])
         if key != self.board_key or not self.board.shown:
             self.board_key = key
             drawn = look.draw_board(p, rect[2] - rect[0], self.icons, shot['image'])
@@ -1101,8 +1132,8 @@ class Overlay:
             return self.panel.hide()
         x = rect[0] + max(0, min(CFG['panel'][0], rect[2] - rect[0] - 150))
         y = rect[1] + max(0, min(CFG['panel'][1], rect[3] - rect[1] - 60))
-        p = {k: v for k, v in self.plan.items() if k not in ('geometry', 'route', 'message', 'level', 'done')} if temple else None
-        key = json.dumps([p, self.key_due, self.toast and self.toast[:2], self.panel.hover, self.target, CFG['keys'], CFG['size'], self.placed, CFG['auto'], lang.language, rect, x, y])
+        p = {k: v for k, v in self.plan.items() if k not in ('geometry', 'route', 'rooms', 'message', 'level', 'done')} if temple else None
+        key = json.dumps([p, self.key_due, self.toast and self.toast[:2], self.panel.hover, self.target, CFG['keys'], CFG['size'], self.placed, self.pouch_open, CFG['auto'], lang.language, rect, x, y])
         if key == self.panel.key and self.panel.shown:
             return
         self.panel.key = key
@@ -1167,7 +1198,7 @@ class Overlay:
                        (tr('Что дальше'), 'view:goal', 'on' if p['view'] == 'goal' else '', None)])
         last = ([(tr('Отмена'), 'undo', '', None)] if p.get('undo') else []) + \
                ([(tr('Исправить'), 'fix', '', None)] if p.get('geometry') and not p.get('rewards') and not p.get('guided') else []) + \
-               [(tr('Настройки'), 'settings', '', None)]
+               [(tr('Медальоны'), 'medals', 'on' if self.pouch_open else '', None), (tr('Настройки'), 'settings', '', None)]
         s.buttons(last)
         return self.panel.sheet(s)
 
@@ -1207,6 +1238,7 @@ class Overlay:
             s.check(tr('Авторежим (тест)'), 'set:auto', CFG['auto'])
             s.text(tr('Сам читает храм, когда открыта консоль, и говорит, когда жать Run Temple.'), look.DIM, 13)
             s.check(tr('Список ходов рядом с храмом'), 'set:list', CFG['list'])
+            s.check(tr('Номера комнат на храме'), 'set:names', CFG['names'])
             s.check(tr('Показывать на стриме и записи экрана'), 'set:stream', CFG['stream'])
             s.line()
             s.text(tr('Сворачивание и закрытие'), look.DIM, 14)
