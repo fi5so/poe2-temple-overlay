@@ -1,0 +1,27 @@
+# Метка vX.Y.Z собирает exe и выкладывает его в релиз.
+name: release
+on:
+  push:
+    tags: ['v*']
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - name: build
+        shell: cmd
+        run: build.bat < nul
+      - name: version matches the tag
+        shell: bash
+        run: grep -q "^VERSION = '${GITHUB_REF_NAME#v}'" temple.py
+      - name: publish
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" dist/TempleOverlay.exe --title "$GITHUB_REF_NAME" --notes-file docs/release.md
