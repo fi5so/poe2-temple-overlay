@@ -1,3 +1,5 @@
+<p align="center"><img src="docs/logo.png" width="128" alt="Temple Builder Overlay"></p>
+
 # Temple Builder Overlay для PoE2
 
 [English](README.md) · **Русский**
