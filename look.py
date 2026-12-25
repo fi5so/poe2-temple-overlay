@@ -8,7 +8,7 @@ from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageFont
 from lang import tr
 
 user32, gdi32 = ctypes.windll.user32, ctypes.windll.gdi32
-GOLD, TEXT, DIM, WARN, ERROR, TEAL, BLUE = '#ffd35c', '#efe4cb', '#a2957d', '#ffb454', '#ff7a6b', '#3fe0c0', '#6ccfff'
+GOLD, TEXT, DIM, WARN, ERROR, TEAL, BLUE, GREEN = '#ffd35c', '#efe4cb', '#a2957d', '#ffb454', '#ff7a6b', '#3fe0c0', '#6ccfff', '#8ee06a'
 COLORS = {'info': TEXT, 'warn': WARN, 'error': ERROR}
 
 
@@ -126,7 +126,8 @@ def draw_board(plan, width, icons, shot):
     """Возвращает (картинка, x, y) в пикселях окна игры или None."""
     g = plan.get('geometry')
     marks, route = plan.get('marks', []), plan.get('route', [])
-    if not g or not (marks or route):
+    medals = plan.get('medals', [])
+    if not g or not (marks or route or medals):
         return None
     gx, gy, dx, dy = (g[k] * width for k in ('x', 'y', 'dx', 'dy'))
     x0, y0 = int(gx - 9.6 * dx), max(0, int(gy - 1.9 * dy))
@@ -147,6 +148,12 @@ def draw_board(plan, width, icons, shot):
             for px, py in points:
                 d.ellipse([px - w / 2, py - w / 2, px + w / 2, py + w / 2], fill=color)
 
+    def label(x, y, title, color):
+        f = font(dx * .25 * S, True)
+        b = d.textbbox((x, y), title, font=f, anchor='mm')
+        d.rounded_rectangle([b[0] - 12, b[1] - 6, b[2] + 12, b[3] + 8], 12, fill=(21, 16, 10, 235), outline=color, width=2)
+        d.text((x, y), title, font=f, fill='#fff3d6', anchor='mm')
+
     for i, filled in route:
         x, y = spot(i)
         d.polygon(rhomb(x, y, .8), fill=(63, 224, 192, 26 if filled else 48))
@@ -157,13 +164,13 @@ def draw_board(plan, width, icons, shot):
     if not future:
         gd = ImageDraw.Draw(glow)
         for m in marks:
-            gd.polygon(rhomb(*spot(m['i']), 1.0), fill=(108, 207, 255, 120) if m.get('up') else (255, 200, 70, 120))
+            gd.polygon(rhomb(*spot(m['i']), 1.0), fill=(142, 224, 106, 120) if m.get('up') else (255, 200, 70, 120))
         im = Image.alpha_composite(glow.filter(ImageFilter.GaussianBlur(dx * .22)), im)
         d = ImageDraw.Draw(im)
     for m in marks:
         x, y = spot(m['i'])
         near = not future or m.get('n', 99) <= 6
-        color = BLUE if m.get('up') else GOLD if near else '#a98d4a'
+        color = GREEN if m.get('up') else GOLD if near else '#a98d4a'
         if not m.get('up'):
             d.polygon(rhomb(x, y, .88), fill=(24, 18, 9, 0 if m.get('ask') else 215 if not future else 175))
         outline(rhomb(x, y, .88), color, 7 if not future else 5 if near else 3)
@@ -172,7 +179,7 @@ def draw_board(plan, width, icons, shot):
     for m in marks:  # номера и подписи поверх всех рамок
         x, y = spot(m['i'])
         near = not future or m.get('n', 99) <= 6
-        color = BLUE if m.get('up') else GOLD if near else '#c8ac68'
+        color = GREEN if m.get('up') else GOLD if near else '#c8ac68'
         r = dx * (.29 if not future else .2) * S
         x, ny = x - dx * .5 * S, y - dy * .5 * S  # на левой верхней грани, чтобы не спорить с подписью соседа
         d.ellipse([x - r, ny - r, x + r, ny + r], fill=color, outline='#15100a', width=4)
@@ -180,15 +187,37 @@ def draw_board(plan, width, icons, shot):
             d.polygon([(x, ny - r * .5), (x + r * .5, ny + r * .35), (x - r * .5, ny + r * .35)], fill='#15100a')
         else:
             d.text((x, ny), '?' if m.get('ask') else str(m['n']), font=font(r * 1.35, True), fill='#1b1305', anchor='mm')
-        label = m.get('name') or (tr('Улучшить') if m.get('up') else '')
+        title = m.get('name') or (tr('Улучшить') if m.get('up') else '')
         x = spot(m['i'])[0]
-        if label and not future and not m.get('mask'):
-            f = font(dx * .25 * S, True)
-            ly = y + dy * .98 * S
-            b = d.textbbox((x, ly), label, font=f, anchor='mm')
-            d.rounded_rectangle([b[0] - 12, b[1] - 6, b[2] + 12, b[3] + 8], 12, fill=(21, 16, 10, 235), outline=color, width=2)
-            d.text((x, ly), label, font=f, fill='#fff3d6', anchor='mm')
+        if title and not future and not m.get('mask'):
+            label(x, y + dy * .98 * S, title, color)
+    placed = {m['i']: m for m in marks}
+    for m in medals:  # медальон на клетку: значок на правой верхней грани, номер хода остаётся слева
+        mark, lock = placed.get(m['i']), m['kind'] == 'lock'
+        if mark and mark.get('up') and not lock:
+            continue  # эта клетка уже отмечена стрелкой
+        x, y = spot(m['i'])
+        color, r = BLUE if lock else GREEN, dx * .33 * S
+        if not mark:  # комната уже стоит: обводим её саму
+            outline(rhomb(x, y, .88), color, 7)
+            label(x, y + dy * .98 * S, tr('Защитить'), color)
+        medal(d, x + dx * .5 * S, y - dy * .5 * S, r, lock, color)
     return im.resize((W, H), Image.LANCZOS), x0, y0
+
+
+def medal(d, x, y, r, lock, color):
+    """Кружок с замком или стрелкой вверх."""
+    dark = '#10202b' if lock else '#14230c'
+    d.ellipse([x - r, y - r, x + r, y + r], fill=color, outline='#15100a', width=4)
+    if lock:
+        d.arc([x - r * .33, y - r * .66, x + r * .33, y + r * .1], 180, 360, fill=dark, width=int(r * .17))
+        for side in (-1, 1):
+            d.line([x + side * r * .25, y - r * .32, x + side * r * .25, y], fill=dark, width=int(r * .17))
+        d.rounded_rectangle([x - r * .48, y - r * .08, x + r * .48, y + r * .6], r * .12, fill=dark)
+        d.ellipse([x - r * .11, y + r * .12, x + r * .11, y + r * .34], fill=color)
+    else:
+        d.polygon([(x, y - r * .62), (x + r * .55, y), (x - r * .55, y)], fill=dark)
+        d.rectangle([x - r * .2, y - r * .05, x + r * .2, y + r * .55], fill=dark)
 
 
 def draw_targets(targets, w, h):

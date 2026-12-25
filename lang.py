@@ -35,7 +35,7 @@ SLOTS = (('Check tile', 'не распознано'), ('Hidden by tooltip', 'з�
 OWN = {
     # панель
     'Храм': 'Temple', 'Правка': 'Fix', 'Строим храм': 'Build temple', 'Кузницы': 'Smithies', 'Атзири': 'Atziri run',
-    'Считаю ход…': 'Solving the turn…', 'Читаю храм…': 'Reading the temple…', 'Улучшить комнату': 'Upgrade room', 'Улучшить': 'Upgrade',
+    'Считаю ход…': 'Solving the turn…', 'Читаю храм…': 'Reading the temple…', 'Улучшить комнату': 'Upgrade room', 'Улучшить': 'Upgrade', 'Защитить': 'Protect',
     'По желанию, нажми чтобы добавить:': 'Optional, click to add:', 'Этот ход': 'This turn', 'Что дальше': 'Future route',
     'Отмена': 'Undo', 'Исправить': 'Fix', 'Закрыть': 'Cancel', 'Готово': 'Done', 'Готово, посчитать': 'Done, solve',
     'Клетка': 'Tile', 'Карта': 'Card', 'Медальон': 'Medallion', 'что здесь?': 'what is it?', 'Что здесь?': 'What is it?',

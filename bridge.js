@@ -215,6 +215,15 @@
     report()
   }
 
+  // медальоны, которые совет велит нажать на конкретную клетку: замок или улучшение
+  function medals(rows) {
+    return rows.flatMap((r) => {
+      const at = r.icon && r.text.match(/\b([A-I])([1-9])\b/)
+      const kind = /PreventDeletion/.test(r.icon) ? 'lock' : /LevelUp/.test(r.icon) ? 'up' : ''
+      return at && kind ? [{ i: 'ABCDEFGHI'.indexOf(at[1]) + (at[2] - 1) * 9, kind }] : []
+    })
+  }
+
   let sent = ''
   function report(extra = {}) {
     const app = $('#app')
@@ -248,6 +257,7 @@
       ...(rewards ? { rewards: true, marks: rewards.marks, optional: rewards.optional, rows: rewards.rows, route: [], view: '', undo: false, primary: '', alt: '', title: 'Rewards', loading: false } : {}),
       ...extra,
     }
+    body.medals = body.view === 'plan' ? medals(body.rows) : []
     const key = JSON.stringify(body)
     if (key === sent && !Object.keys(extra).length) return
     sent = key

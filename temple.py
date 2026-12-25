@@ -20,7 +20,7 @@ import lang
 import look
 from lang import tr
 
-VERSION = '1.1.0'
+VERSION = '1.1.1'
 
 CODE = Path(__file__).resolve().parent  # файлы программы; в exe это временная папка
 HERE = CODE                             # настройки, сохранённый сайт и прогресс
@@ -89,6 +89,13 @@ def send(command):
 
 
 # ---------- сайт через локальный адрес ----------
+# Сайт путает медальон Uromoti со светлой комнатой (Treasure Vault) с медальоном улучшения. Если картинка больше похожа
+# на комнату, чем на медальон, это Uromoti. Когда автор поменяет этот код, замена просто не сработает.
+FIXES = [(b"    const medal = ids.get(name)\n    if (medal === 'add' ||",
+          b"    const medal = ids.get(name)\n    const [room, alike] = roomIcon(x, y, dx)\n"
+          b"    if (alike > score && alike > 0.58 && medallionRooms.includes(room)) return 'add:' + room\n    if (medal === 'add' ||")]
+
+
 def fetch(path):
     """Файл сайта: свежий из сети, при обрыве связи берётся сохранённая копия."""
     if path in memory:
@@ -104,6 +111,8 @@ def fetch(path):
         if not saved.exists():
             raise
         body = saved.read_bytes()
+    for old, new in FIXES:
+        body = body.replace(old, new)
     memory[path] = body
     return body
 
@@ -674,8 +683,8 @@ class Overlay:
             return self.board.hide()
         p, edit = self.plan, self.plan.get('edit')
         if edit:  # показываем, о какой клетке вопрос
-            p = {**p, 'route': [], 'view': 'plan', 'marks': [{'i': edit['i'], 'ask': True, 'name': tr('Что здесь?')}] if edit['key'] == 'board' else []}
-        key = json.dumps([p.get('geometry'), p.get('marks'), p.get('route'), p.get('view'), lang.language, rect])
+            p = {**p, 'route': [], 'medals': [], 'view': 'plan', 'marks': [{'i': edit['i'], 'ask': True, 'name': tr('Что здесь?')}] if edit['key'] == 'board' else []}
+        key = json.dumps([p.get('geometry'), p.get('marks'), p.get('medals'), p.get('route'), p.get('view'), lang.language, rect])
         if key != self.board_key or not self.board.shown:
             self.board_key = key
             drawn = look.draw_board(p, rect[2] - rect[0], self.icons, shot['image'])
