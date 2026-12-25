@@ -21,7 +21,7 @@ import lang
 import look
 from lang import tr
 
-VERSION = '1.2.0'
+VERSION = '1.2.1'
 
 CODE = Path(__file__).resolve().parent  # файлы программы; в exe это временная папка
 HERE = CODE                             # настройки, сохранённый сайт и прогресс
@@ -448,6 +448,7 @@ class Overlay:
         self.browser, self.browser_at, self.seen_game = None, 0, None
         self.board_key = self.picker_key = None
         self.console, self.before, self.base, self.scanned, self.tries = False, None, None, 0, 0  # авторежим
+        self.lit, self.hover_y = set(), None    # подсвеченные клетки наград и где был курсор на прошлом снимке
         self.placed = []            # клетки плана, где комната уже стоит
         self.opened, self.tab, self.setup_spot, self.note, self.update = None, 'general', None, None, None
         w = self.picker.win
@@ -557,6 +558,8 @@ class Overlay:
         if data.get('done'):
             self.say(data.get('message', ''), data.get('level', 'info'))
             self.covered = (data.get('message') or '').startswith('Подсказка')
+            if CFG['auto'] and data.get('rewards'):
+                keep_sample()
             if self.fresh:  # ответ на снимок: показываем план, пока этот храм на экране
                 self.fresh, self.mode_due = False, True
                 self.remember()
@@ -637,13 +640,23 @@ class Overlay:
         if not CFG['auto'] or not all(getattr(g, 'secret', True) for g in (self.board, self.panel, self.picker, self.setup)):
             return  # на старой Windows наши метки попали бы в снимок
         if image is None:
-            self.console, self.before, self.tries = False, None, 0
+            self.console, self.before, self.tries, self.lit = False, None, 0, set()
             return
         if self.opened or self.waiting or self.fresh or p.get('loading') or p.get('edit') or p.get('pick'):
             self.before = None
             return
         now = [part(image, ('left', 290, 440, 470, 1170), (32, 64)), part(image, ('center', 1235, 1365, 1345, 1400), (44, 14))]
         g = p.get('geometry')
+        left, top, *_ = game_rect(in_front() or game())
+        k, x, y = image.size[1] / 1440, cursor[0] - left, cursor[1] - top
+        bright = lit(image, g) if g and self.on_screen else set()
+        if bright and p.get('rewards'):  # навели на карту награды: подсветка мерцает, поэтому спокойного кадра не ждём
+            moved = p.get('unseen') and (self.hover_y is None or abs(y - self.hover_y) > 90 * k)
+            if (bright - self.lit or moved) and time.time() - self.scanned > 1:
+                self.lit |= bright
+                self.hover_y = y
+                self.auto_scan()
+            return
         now += cells(image, g) if g else [part(image, ('center', 560, 80, 2010, 1230), (64, 64))]
         calm = self.before and len(self.before) == len(now) and all(apart(a, b) < 1 for a, b in zip(now, self.before))
         self.before = now
@@ -665,14 +678,16 @@ class Overlay:
         if count:
             return self.auto_scan()  # ход сыгран или пропущен: счётчик внизу другой
         w = image.size[0]
-        left, top, *_ = game_rect(in_front() or game())
-        u, v = ((cursor[0] - left) / w - g['x']) / g['dx'], ((cursor[1] - top) / w - g['y']) / g['dy']
+        u, v = (x / w - g['x']) / g['dx'], (y / w - g['y']) / g['dy']
         if self.covered:  # подсказка игры закрывала клетки: ждём, пока курсор уйдёт с храма
             if not (abs(u) <= 9.5 and -1.5 <= v <= 17.5) and any(apart(a, b) > 6 for a, b in zip(now[2:], self.base[2:])):
                 self.auto_scan()
             return
+        if bright or 0 <= x < 490 * k:
+            return  # игрок выбирает карту: на храме подсветка и подсказка, комнаты ещё не поставлены
+        under = {i for i in range(81) if abs(i % 9 - i // 9 - u) + abs(i % 9 + i // 9 - v) < 1.3}  # под курсором карта или подсказка
         empty = [i for i in range(81) if ImageStat.Stat(self.base[i + 2]).stddev[0] < 5]
-        changed = {i for i in empty if apart(now[i + 2], self.base[i + 2]) > 6}
+        changed = {i for i in empty if i not in under and apart(now[i + 2], self.base[i + 2]) > 6} | (under & set(self.placed))
         if p.get('rewards'):
             if (hand or changed) and time.time() - self.scanned > 2:
                 self.auto_scan()
@@ -846,7 +861,7 @@ class Overlay:
         if marks and rows:
             s.line()
         for r in rows:
-            s.text(tr(r['text']), look.WARN if r.get('warn') else look.TEXT, 14, icon=icon(r.get('icon'), 30))
+            s.text(tr(r['text'].replace(', и сними храм ещё раз', '') if CFG['auto'] else r['text']), look.WARN if r.get('warn') else look.TEXT, 14, icon=icon(r.get('icon'), 30))
         s.line()
         steps = [(tr(p[k]), c, st, None) for k, c, st in (('primary', 'done', 'main'), ('alt', 'alt', '')) if p.get(k)]
         if steps:
@@ -966,6 +981,15 @@ def small(image):
     return image.convert('L').resize((32, 32))
 
 
+def keep_sample():
+    """В авторежиме складываем последние снимки наград на этом компьютере: по ним можно проверить, верно ли прочитано."""
+    folder = HERE / 'samples'
+    folder.mkdir(exist_ok=True)
+    shot['image'].save(folder / time.strftime('rewards-%m%d-%H%M%S.jpg'), quality=92)
+    for old in sorted(folder.glob('rewards-*.jpg'))[:-30]:
+        old.unlink()
+
+
 def similar(a, b):
     a, b = list(a.tobytes()), list(b.tobytes())
     ma, mb = sum(a) / len(a), sum(b) / len(b)
@@ -1012,6 +1036,23 @@ def cells(image, g):
     for i in range(81):
         x, y = (g['x'] + (i % 9 - i // 9) * g['dx']) * w, (g['y'] + (i % 9 + i // 9) * g['dy']) * w
         out.append(gray.crop(tuple(int(v) for v in (x - r, y - r, x + r, y + r))).resize((16, 16)))
+    return out
+
+
+DIAMOND = Image.new('L', (24, 24))
+DIAMOND.putdata([255 * (abs(i % 24 - 11.5) + abs(i // 24 - 11.5) <= 12) for i in range(576)])
+
+
+def lit(image, g):
+    """Клетки с зелёной рамкой: туда игра разрешает поставить карту под курсором. Та же мерка, что в bridge.js."""
+    w, out = image.size[0], set()
+    rx, ry = g['dx'] * w * .94, g['dy'] * w * .94
+    for i in range(81):
+        x, y = (g['x'] + (i % 9 - i // 9) * g['dx']) * w, (g['y'] + (i % 9 + i // 9) * g['dy']) * w
+        tile = image.crop((int(x - rx), int(y - ry), int(x + rx), int(y + ry))).resize((24, 24), Image.BOX)
+        r, gr, b = ImageStat.Stat(tile, DIAMOND).mean
+        if gr - b > 6 and gr - r > 1:
+            out.add(i)
     return out
 
 

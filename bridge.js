@@ -254,7 +254,7 @@
       edit: open ? editor() : null,
       pick: open ? targets() : null,
       geometry,
-      ...(rewards ? { rewards: true, marks: rewards.marks, optional: rewards.optional, rows: rewards.rows, route: [], view: '', undo: false, primary: '', alt: '', title: 'Rewards', loading: false } : {}),
+      ...(rewards ? { rewards: true, unseen: rewards.unseen.length, marks: rewards.marks, optional: rewards.optional, rows: rewards.rows, route: [], view: '', undo: false, primary: '', alt: '', title: 'Rewards', loading: false } : {}),
       ...extra,
     }
     body.medals = body.view === 'plan' ? medals(body.rows) : []
@@ -282,19 +282,23 @@
     return (kit = { match, rooms, engine, encounters, icons, decode, cards })
   }
 
+  // Клетка, куда игра разрешает поставить карту: тонкая зелёная рамка и слабое свечение от краёв.
+  // Смотрим средний цвет: у пустой клетки он серый, у комнат и дорог красного больше, чем зелёного.
   function green({ w, h, pixels }, cx, cy, dx, dy) {
-    let hits = 0, all = 0
+    const sum = [0, 0, 0]
+    let all = 0
     for (let y = Math.ceil(cy - dy); y <= cy + dy; y++)
       for (let x = Math.ceil(cx - dx); x <= cx + dx; x++) {
         if (x < 0 || y < 0 || x >= w || y >= h || Math.abs(y - cy) / dy + Math.abs(x - cx) / dx > 1) continue
         const k = 4 * (y * w + x)
-        if (pixels[k + 1] > pixels[k] + 6 && pixels[k + 1] > pixels[k + 2] + 7) hits++
+        for (let c = 0; c < 3; c++) sum[c] += pixels[k + c]
         all++
       }
-    return all ? hits / all : 0
+    return !!all && (sum[1] - sum[2]) / all > 6 && (sum[1] - sum[0]) / all > 1
   }
 
-  async function readRewards(blob) {
+  // before: прошлый снимок этих же наград. Подсказка карты закрывает часть храма, поэтому клетки собираем с нескольких снимков.
+  async function readRewards(blob, before) {
     const k = await recognizer()
     const image = await k.decode(blob)
     const s = image.w / scan.raw.width
@@ -309,15 +313,25 @@
       if (score > 0.7 && k.rooms.restricted.includes(id))
         cards.push({ id, spot: [x0 / image.w, y0 / image.w, (2.2 * g.dx) / image.w] })
     }
-    if (cards.length < 2) return null
-    const tiles = []
+    const old = (before?.cards || []).map((c) => c.id)
+    const same = cards.every(({ id }) => {
+      const n = old.indexOf(id)
+      if (n >= 0) old.splice(n, 1)
+      return n >= 0
+    })
+    if (!same) before = null
+    if (cards.length < (before ? 1 : 2)) return null
+    const hidden = scan.raw.hidden || []
+    const board = Array.from({ length: 81 }, (_, i) => scan.raw.board[i] || (hidden.includes(i) && before?.board[i]) || null)
+    const unseen = hidden.filter((i) => !board[i] && (!before || before.unseen.includes(i)))
+    const tiles = (before?.tiles || []).filter((i) => !board[i])
     for (let i = 0; i < 81; i++) {
-      if (scan.raw.board[i]) continue
+      if (board[i] || tiles.includes(i)) continue
       const cx = g.x + ((i % 9) - Math.floor(i / 9)) * g.dx
       const cy = g.y + ((i % 9) + Math.floor(i / 9)) * g.dy
-      if (green(image, cx, cy, g.dx * 0.94, g.dy * 0.94) > 0.06) tiles.push(i)
+      if (green(image, cx, cy, g.dx * 0.94, g.dy * 0.94)) tiles.push(i)
     }
-    return { cards, tiles, picks: [] }
+    return { cards, tiles, picks: [], board, unseen: unseen.filter((i) => !tiles.includes(i)) }
   }
 
   function planRewards() {
@@ -330,14 +344,14 @@
     rewards.optional = []
     if (!tiles.length) {
       rewards.rows = [
-        { text: 'Нажми в игре на любую карту награды, чтобы клетки подсветились зелёным, и сними храм ещё раз.', warn: true, icon: '' },
+        { text: 'Наведи в игре курсор на карту награды, чтобы в храме загорелись зелёные клетки, и сними храм ещё раз.', warn: true, icon: '' },
         ...cards.map((c) => ({ text: name(c.id), warn: false, icon: icon(c.id) })),
       ]
       return
     }
     const state = JSON.parse(localStorage.getItem('temple-solver-v1') || '{}')
     const board = Array.from({ length: 81 }, (_, i) => {
-      const c = scan.raw.board[i]
+      const c = rewards.board[i]
       return c ? engine.tile(c.id, c.t || engine.minimum(c.id), c.mask ?? 15) : null
     })
     // На экране наград храм уже после забега. Планировщик сайта ждёт храм до него, с живым Архитектором у дороги:
@@ -360,6 +374,8 @@
     rewards.optional = (plan.optional || []).map((m) => ({ index: m.index, name: name(m.card.id), icon: icon(m.card.id), at: at(m.i) }))
     rewards.rows = plan.noSafeSlot ? [{ text: 'Royal Access не бери: безопасной клетки нет.', warn: true, icon: '' }]
       : plan.moves.length ? [] : [{ text: 'Обязательных наград нет, выбери по желанию.', warn: false, icon: '' }]
+    if (rewards.unseen.length)
+      rewards.rows.push({ text: 'Подсказка закрывает клетки: ' + rewards.unseen.length + '. Наведи на карту выше или ниже, чтобы проверить и их.', warn: true, icon: '' })
   }
 
   // ---------- снимок ----------
@@ -441,6 +457,7 @@
     busy = true
     kept = again ? scan : null
     stuck = picking = fixing = false
+    const before = rewards
     rewards = null
     try {
       const blob = await (await fetch('/__shot?' + Date.now())).blob()
@@ -450,12 +467,16 @@
       if (error) return say(error, 'error')
       const hand = scan.hand
       if (!hand.length && !again) {
-        const found = await readRewards(blob)
+        const found = await readRewards(blob, before)
         if (found) {
           rewards = found
           modal().close()
           planRewards()
           return say('')
+        }
+        if (before) {
+          modal().close()
+          return say('Награды разложены, закрывай консоль.')
         }
         if (reviewing()) {
           modal().close()

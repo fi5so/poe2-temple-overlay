@@ -56,7 +56,9 @@ OWN = {
     'Снимок принят, но для расчёта нужен ещё шаг: нажми кнопку ниже.': 'The scan is in, but one more step is needed: press the button below.',
     'Расчёт затянулся. Попробуй снять ещё раз.': 'Solving takes too long. Scan again.',
     'Карт больше нет, запускай храм. После забега сними снова.': 'No cards left, run the temple. Scan again after the run.',
-    'Нажми в игре на любую карту награды, чтобы клетки подсветились зелёным, и сними храм ещё раз.': 'Click any reward card in the game so the tiles light up green, then scan again.',
+    'Наведи в игре курсор на карту награды, чтобы в храме загорелись зелёные клетки, и сними храм ещё раз.': 'Hover a reward card in the game so the tiles light up green, then scan again.',
+    'Наведи в игре курсор на карту награды, чтобы в храме загорелись зелёные клетки.': 'Hover a reward card in the game so the tiles light up green.',
+    'Награды разложены, закрывай консоль.': 'Rewards are placed, close the console.',
     'Royal Access не бери: безопасной клетки нет.': 'Do not take Royal Access: there is no safe tile.',
     'Обязательных наград нет, выбери по желанию.': 'No must-have rewards, pick what you like.',
     # настройки
@@ -89,6 +91,7 @@ OWN = {
 }
 OWN_RULES = [
     (r'^Подсказка закрыла (\d+) плиток\..*$', r'A tooltip covered \1 tiles. Move the cursor off the temple and scan again.'),
+    (r'^Подсказка закрывает клетки: (\d+)\..*$', r'The tooltip covers \1 tiles. Hover a card above or below to check them too.'),
     (r'^Ошибка: (.*)$', r'Error: \1'),
     (r'^Забег идёт\. Вернёшься, открой храм и нажми (.*)\.$', r'The run is on. When you are back, open the temple and press \1.'),
     (r'^Открой консоль храма и нажми (.*)\.$', r'Open the temple console and press \1.'),
