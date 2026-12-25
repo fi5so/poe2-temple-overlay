@@ -1,5 +1,5 @@
 {
-  "keys": {"scan": "F7", "settings": "Shift+F7", "overlay": "F6", "done": "Ctrl+F7", "alt": "", "goal": "", "fix": "", "undo": "", "farm": "", "smithies": "", "rush": ""},
+  "keys": {"scan": "F7", "settings": "Shift+F7", "overlay": "F6", "medals": "F8", "done": "Ctrl+F7", "alt": "", "goal": "", "fix": "", "undo": "", "farm": "", "smithies": "", "rush": ""},
   "language": "",
   "mode": "",
   "list": true,
@@ -9,6 +9,7 @@
   "size": 100,
   "updates": true,
   "panel": [490, 40],
+  "bag": [],
   "port": 8791,
   "game_title": "Path of Exile 2",
   "friends": ["Exiled Exchange 2"],

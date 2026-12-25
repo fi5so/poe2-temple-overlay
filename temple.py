@@ -19,9 +19,10 @@ from PIL import Image, ImageChops, ImageStat
 
 import lang
 import look
+import medallions
 from lang import tr
 
-VERSION = '1.3.0'
+VERSION = '1.4.0'
 
 CODE = Path(__file__).resolve().parent  # файлы программы; в exe это временная папка
 HERE = CODE                             # настройки, сохранённый сайт и прогресс
@@ -44,7 +45,7 @@ ORIGIN = f'http://127.0.0.1:{PORT}'
 
 def save(**changes):
     CFG.update(changes)
-    keep = ('keys', 'language', 'mode', 'list', 'auto', 'tray', 'with_game', 'size', 'updates', 'panel')
+    keep = ('keys', 'language', 'mode', 'list', 'auto', 'tray', 'with_game', 'size', 'updates', 'panel', 'bag')
     MINE.write_text(json.dumps({k: CFG[k] for k in keep}, ensure_ascii=False, indent=2), encoding='utf-8')
 
 
@@ -453,7 +454,7 @@ class Pane(Glass):
         super().hide()
 
 
-ACTIONS = [('scan', 'Прочитать храм'), ('settings', 'Окно настроек'), ('overlay', 'Спрятать или вернуть план'), ('done', 'Главная кнопка хода'),
+ACTIONS = [('scan', 'Прочитать храм'), ('settings', 'Окно настроек'), ('overlay', 'Спрятать или вернуть план'), ('medals', 'Какие медальоны брать'), ('done', 'Главная кнопка хода'),
            ('alt', 'Вторая кнопка хода'), ('goal', 'Этот ход / что дальше'), ('fix', 'Исправить клетку'), ('undo', 'Отменить ход'),
            ('farm', 'Режим «Строим храм»'), ('smithies', 'Режим «Кузницы»'), ('rush', 'Режим «Атзири»')]
 
@@ -469,6 +470,8 @@ class Overlay:
         self.board = Glass(self.root, False)
         self.panel = Pane(self.root, self.draw, self.move_panel)
         self.setup = Pane(self.root, self.draw, self.move_setup)
+        self.pouch = Pane(self.root, self.draw, self.move_pouch)
+        self.pouch_open = False     # список медальонов: виден и в забеге
         self.picker = Glass(self.root, True)  # выбор клетки для правки прямо на храме
         if front and user32.GetForegroundWindow() != front:
             focus(front)  # создание окон забирает фокус, сразу возвращаем
@@ -492,8 +495,35 @@ class Overlay:
         w.bind('<Motion>', lambda e: self.set_target(self.nearest(e)))
         w.bind('<Leave>', lambda e: self.set_target(None))
         w.bind('<ButtonRelease-1>', lambda e: self.nearest(e) and ui.put(('key', 'edit:' + self.nearest(e)['act'])))
+        self.hello = Glass(self.root, False)  # «запущен» при старте, мышь проходит насквозь
         self.root.after(50, self.pump)
+        self.root.after(150, self.greet)
         self.root.after(400, self.watch)
+
+    def greet(self):
+        """Короткая плашка сверху по центру: программа запустилась. Плавно появляется и сама исчезает."""
+        h = in_front()
+        rect = game_rect(h) if h else (0, 0, user32.GetSystemMetrics(0), user32.GetSystemMetrics(1))
+        k, s = CFG['keys'], look.Sheet(self.scale(rect), self.icons, None, 380)
+        names = [(k['scan'], 'храм'), (k['medals'], 'медальоны'), (k['settings'], 'настройки')]
+        s.text(tr('Храм запущен'), look.GOLD, 18, True, icon=Image.open(CODE / 'icon.ico').convert('RGBA').resize((s.px(34),) * 2, Image.LANCZOS),
+               under='  ·  '.join(f'{key} {tr(name)}' for key, name in names if key))
+        image = s.done()
+        x, y = (rect[0] + rect[2] - image.width) // 2, rect[1] + int((rect[3] - rect[1]) * .06)
+        alpha, begin = image.getchannel('A'), time.time()
+
+        def step():
+            t = time.time() - begin
+            if t > 4.6:
+                return self.hello.hide()
+            k = min(1, t / .3, (4.6 - t) / .5)
+            if k < 1 or not getattr(self.hello, 'still', False):
+                frame = image.copy()
+                frame.putalpha(alpha.point(lambda a: int(a * k)))
+                self.hello.show(frame, x, y - int((1 - k) * 14 * self.scale(rect)))
+                self.hello.still = k == 1
+            self.root.after(20 if k < 1 else 100, step)
+        step()
 
     # ---------- мышь ----------
     def move_panel(self, x, y, done):
@@ -501,6 +531,15 @@ class Overlay:
         if h:
             left, top, *_ = game_rect(h)
             CFG['panel'] = [max(0, x - left), max(0, y - top)]
+            if done:
+                save()
+        self.draw()
+
+    def move_pouch(self, x, y, done):
+        h = game()
+        if h:
+            left, top, *_ = game_rect(h)
+            CFG['bag'] = [max(0, x - left), max(0, y - top)]
             if done:
                 save()
         self.draw()
@@ -551,6 +590,12 @@ class Overlay:
             if name.endswith('tray'):
                 self.hidden = False
             return
+        if name == 'medals':
+            self.pouch_open = not self.pouch_open
+            return
+        if name == 'close:medals':
+            self.pouch_open = False
+            return
         if name.startswith('close:'):
             return self.close(name[6:])
         if name.startswith('set:'):
@@ -576,7 +621,7 @@ class Overlay:
             if self.opened:
                 self.opened = None
                 self.setup.hide()
-            glass = (self.board, self.panel, self.picker, self.setup)
+            glass = (self.board, self.panel, self.picker, self.setup, self.pouch)
             if not all(getattr(g, 'secret', True) for g in glass):
                 for g in glass:
                     g.hide()
@@ -603,6 +648,8 @@ class Overlay:
         global capture
         if window == 'settings' or CFG['tray']:
             self.opened = capture = None
+        if CFG['tray']:
+            self.pouch_open = False
         if window == 'plan' or CFG['tray']:
             self.hidden = True
         if CFG['tray']:
@@ -665,7 +712,8 @@ class Overlay:
         elif what == 'size':
             save(size=int(value))
         elif what == 'panel':
-            save(panel=json.loads((CODE / 'config.json').read_text(encoding='utf-8'))['panel'])
+            fresh = json.loads((CODE / 'config.json').read_text(encoding='utf-8'))
+            save(panel=fresh['panel'], bag=fresh['bag'])
         elif what == 'key':
             if capture == value:
                 capture = None
@@ -713,7 +761,7 @@ class Overlay:
     def look(self, image, cursor):
         """Сами решаем, когда читать храм: консоль открыли, пришла новая рука, поставили не то, выбрали награду."""
         p = self.plan
-        if not CFG['auto'] or not all(getattr(g, 'secret', True) for g in (self.board, self.panel, self.picker, self.setup)):
+        if not CFG['auto'] or not all(getattr(g, 'secret', True) for g in (self.board, self.panel, self.picker, self.setup, self.pouch)):
             return  # на старой Windows наши метки попали бы в снимок
         if image is None:
             self.console, self.before, self.tries, self.lit, self.odd = False, None, 0, set(), 0
@@ -893,7 +941,44 @@ class Overlay:
         p = self.plan
         needed = CFG['list'] or p.get('edit') or p.get('pick') or p.get('primary') or p.get('alt') or p.get('rewards') or self.ready()
         self.draw_panel(rect if (temple and needed) or (h and self.toast and not self.opened) else None, temple)
+        self.draw_pouch(rect if self.pouch_open else None)
         self.draw_setup(rect)
+
+    def draw_pouch(self, rect):
+        """Какие медальоны поднимать. Экран не читает: сумку знает по последнему снимку консоли."""
+        if not rect:
+            return self.pouch.hide()
+        scale, mode, bag = self.scale(rect), CFG['mode'] or self.plan.get('mode'), self.plan.get('bag')
+        width = int(360 * scale)
+        at = CFG['bag'] or [rect[2] - rect[0] - width - int(24 * scale), int((rect[3] - rect[1]) * .3)]
+        x, y = rect[0] + min(at[0], rect[2] - rect[0] - width), rect[1] + min(at[1], rect[3] - rect[1] - int(60 * scale))
+        key = json.dumps([mode, bag, self.pouch.hover, lang.language, scale, x, y, bool(clients)])
+        if key != self.pouch.key or not self.pouch.shown:
+            self.pouch.key = key
+            self.pouch.show(self.pouch_sheet(scale, mode, bag or []), x, y)
+
+    def pouch_sheet(self, scale, mode, bag):
+        s = look.Sheet(scale, self.icons, self.pouch.hover, 360)
+        s.head(tr('Медальоны'), None, 'close:medals')
+        full = len(bag) >= medallions.SLOTS
+        if bag:
+            s.text(tr(f'В сумке было {len(bag)} из {medallions.SLOTS}' + (', полная: лишний выброси' if full else '')), look.WARN if full else look.DIM, 13)
+        for kind, name, about, have, limit in medallions.advice(mode, bag):
+            enough = limit and have >= limit
+            word, color = ('не бери', look.DIM) if not limit else ('хватит', look.WARN) if enough else ('бери', look.GREEN)
+            count = f'{have}/{limit}' if limit and limit < medallions.SLOTS else f'×{have}' if have else ''
+            s.text(f'{name}: {tr(word)}', color, 15, True, icon=self.icons.get(f'assets/Medallion{medallions.ART[kind]}.webp', s.px(30)), right=count, under=tr(about))
+            if kind == 'add':
+                if mode == 'rush':
+                    s.text(tr('Любая комната пригодится, чтобы закрыть разрыв на пути.'), look.TEXT, 13)
+                else:
+                    good = [r + (f' ×{n}' if n else '') for r, n, done in medallions.rooms(mode, bag) if not done]
+                    done = [r for r, _, done in medallions.rooms(mode, bag) if done]
+                    if good:
+                        s.text(tr('Лучше всего: ' + ', '.join(good)), look.TEXT, 13)
+                    if done:
+                        s.text(tr('Уже хватает: ' + ', '.join(done)), look.WARN, 13)
+        return self.pouch.sheet(s)
 
     def draw_picker(self, rect):
         if not rect:
@@ -1001,7 +1086,7 @@ class Overlay:
         screen = rect or (0, 0, user32.GetSystemMetrics(0), user32.GetSystemMetrics(1))
         scale = self.scale(screen)
         x, y = self.setup_spot or ((screen[0] + screen[2] - int(460 * scale)) // 2, screen[1] + int((screen[3] - screen[1]) * .14))
-        key = json.dumps([self.tab, self.setup.hover, self.mode_due, CFG, lang.language, capture, sorted(taken), self.note, self.update, scale, x, y])
+        key = json.dumps([self.tab, self.pouch_open, self.setup.hover, self.mode_due, CFG, lang.language, capture, sorted(taken), self.note, self.update, scale, x, y])
         if key == self.setup.key and self.setup.shown:
             return
         self.setup.key = key
@@ -1036,7 +1121,7 @@ class Overlay:
             s.check(tr('Выключаться после закрытия игры'), 'set:with_game', CFG['with_game'])
             s.text(tr('Выключить сразу: правой кнопкой по сундуку у часов, потом «Выход».'), look.DIM, 13)
             s.line()
-            s.buttons([(tr('Вернуть панель на место'), 'set:panel', '', None)])
+            s.buttons([(tr('Медальоны'), 'medals', 'on' if self.pouch_open else '', None), (tr('Вернуть панель на место'), 'set:panel', '', None)])
         elif self.tab == 'keys':
             s.text(tr(self.note[0]) if self.note else tr('Нажми на строку, потом на новую клавишу. Esc отменяет.'),
                    look.COLORS[self.note[1]] if self.note else look.DIM, 14)
@@ -1304,9 +1389,6 @@ def tray():
     win32gui.Shell_NotifyIcon(0, icon)
     global TRAY
     TRAY = (h, 0x0401, picture)
-    k = CFG['keys']
-    win32gui.Shell_NotifyIcon(1, (h, 0, 0x10, 0x0401, picture, tr('Храм PoE2'),
-                                  tr(f"В игре открой консоль храма и нажми {k['scan']}. Настройки: {k['settings']}."), 10, tr('Храм запущен')))
     atexit.register(lambda: win32gui.Shell_NotifyIcon(2, (h, 0)))
     win32gui.PumpMessages()
 
@@ -1317,6 +1399,15 @@ class Server(ThreadingHTTPServer):
 
     def handle_error(self, request, client_address):
         pass  # браузер оборвал загрузку, это не ошибка
+
+
+def warm():
+    """Значки медальонов заранее, чтобы список открывался сразу."""
+    for name in medallions.ART.values():
+        try:
+            fetch(f'assets/Medallion{name}.webp')
+        except (OSError, ValueError):
+            pass
 
 
 def main():
@@ -1333,6 +1424,7 @@ def main():
     threading.Thread(target=eyes, daemon=True).start()
     if CFG['updates']:
         threading.Thread(target=check_update, daemon=True).start()
+    threading.Thread(target=warm, daemon=True).start()
     app.root.mainloop()
 
 

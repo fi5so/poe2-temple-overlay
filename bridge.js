@@ -312,6 +312,19 @@
     return swept.plan
   }
 
+  // Что останется в сумке после этого хода: отсюда список медальонов знает, чего уже хватает.
+  let bag = null
+  function pouch(body) {
+    if (body.view !== 'plan' || rewards || !scan) return bag
+    const left = [...(JSON.parse(localStorage.getItem('temple-solver-v1') || '{}').inventory || [])]
+    const drop = (item) => left.includes(item) && left.splice(left.indexOf(item), 1)
+    if (!clean) {
+      for (const r of body.rows) for (const k in art?.medallionArt || {}) if (k !== 'add' && r.icon?.endsWith('/' + art.medallionArt[k] + '.webp')) drop(k)
+      for (const m of body.marks) if (m.hint?.startsWith('Use')) drop('add:' + ids[m.name])
+    }
+    return (bag = left)
+  }
+
   let sent = ''
   function report(extra = {}) {
     const app = $('#app')
@@ -349,6 +362,7 @@
       ...extra,
     }
     body.medals = body.view === 'plan' && !clean ? medals(body.rows) : []
+    body.bag = pouch(body)
     const key = JSON.stringify(body)
     if (key === sent && !Object.keys(extra).length) return
     sent = key

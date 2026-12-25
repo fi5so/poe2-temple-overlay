@@ -279,7 +279,7 @@ class Sheet:
                 line = probe
         return lines + [line]
 
-    def text(self, text, color=TEXT, size=15, bold=False, icon=None, right='', number=None, command=None, plus=None):
+    def text(self, text, color=TEXT, size=15, bold=False, icon=None, right='', number=None, command=None, plus=None, under=''):
         k, f = self.px, font(self.px(size), bold)
         x, box = self.pad + k(4), k(38) if (icon or number is not None or plus is not None) else 0
         if number is not None or plus is not None:
@@ -288,7 +288,8 @@ class Sheet:
             x += k(44)
         lines = self.wrap(text, f, self.w - self.pad - x - (k(44) if right else k(4)))
         step = k(size * 1.4)
-        h = max(box, step * len(lines) + k(4))
+        low = self.wrap(under, font(k(13)), self.w - self.pad - x - k(4)) if under else []
+        h = max(box, step * len(lines) + k(18) * len(low) + k(4))
         top, mid = self.y, self.y + h / 2
         if command:
             hot = self.hover == command
@@ -304,7 +305,9 @@ class Sheet:
         if icon:
             paste(self.im, icon, x - k(24), mid)
         for n, line in enumerate(lines):
-            self.d.text((x, mid + (n - (len(lines) - 1) / 2) * step), line, font=f, fill=color, anchor='lm')
+            self.d.text((x, mid - k(9) * len(low) + (n - (len(lines) - 1) / 2) * step), line, font=f, fill=color, anchor='lm')
+        for n, line in enumerate(low):
+            self.d.text((x, mid + step * len(lines) / 2 + k(9) * (2 * n + 1 - len(low))), line, font=font(k(13)), fill=DIM, anchor='lm')
         if right:
             self.d.text((self.w - self.pad - k(8), mid), right, font=font(k(14), True), fill=DIM, anchor='rm')
         self.y += h + k(3)

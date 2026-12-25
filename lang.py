@@ -119,6 +119,11 @@ OWN = {
     'Список ходов рядом с храмом': 'Move list next to the temple', 'Размер панели': 'Panel size',
     'Вернуть панель на место': 'Reset panel position', 'Новый режим сработает со следующего снимка храма.': 'The mode applies from the next temple scan.',
     'Авторежим (тест)': 'Auto mode (test)',
+    'Какие медальоны брать': 'Which medallions to take', 'Медальоны': 'Medallions', 'бери': 'take', 'хватит': 'enough', 'не бери': 'skip',
+    'добавляет комнату': 'adds a room', 'меняет неразложенные карты': 'rerolls unplaced cards', '+1 уровень комнате': '+1 tier to a room',
+    'защищает комнату от пропажи': 'keeps a room from vanishing', 'ещё одна награда Архитектора': 'one more Architect reward',
+    'меняет награду Архитектора': 'rerolls an Architect reward', 'случайный мод карты на храм': 'random Waystone modifier on the temple',
+    'Любая комната пригодится, чтобы закрыть разрыв на пути.': 'Any room helps to close a gap on the way.',
     'Очистка под змею': 'Clear for the Snake', 'Забери': 'Loot', 'Место под змею готово, дальше строим её.': 'There is room for the Snake now, building it.',
     'Дорога стоит. Зажми Ctrl и жми Run Temple.': 'The path is placed. Hold Ctrl and press Run Temple.',
     'Новых комнат не ставим, пока старые не освободят место. Потом сам переключится на «Строим храм».': 'No new rooms until the old ones make space. Then it switches to Build temple by itself.',
@@ -148,12 +153,14 @@ OWN = {
     'Программа только смотрит на экран: в игре ничего не нажимает и память не читает.': 'It only looks at the screen: it never presses anything in the game or reads its memory.',
     'Ходы считает Temple Solver, автор HonorCodes.': 'Moves are solved by Temple Solver by HonorCodes.',
     'Лицензия MPL-2.0. Проект не связан с Grinding Gear Games.': 'MPL-2.0 licence. Not affiliated with Grinding Gear Games.',
-    'Страница программы': 'Project page', 'Храм запущен': 'Temple overlay is running', 'Выход': 'Quit', 'Храм PoE2': 'PoE2 temple',
+    'Страница программы': 'Project page', 'Храм запущен': 'Temple overlay is running', 'храм': 'temple', 'медальоны': 'medallions', 'настройки': 'settings', 'Выход': 'Quit', 'Храм PoE2': 'PoE2 temple',
     'Программа уже запущена: её значок у часов. Если значка нет, порт занят (port в config.json).': 'Already running: see the icon near the clock. If there is no icon, the port is taken (port in config.json).',
     'Не найден Chrome или Edge: в нём идёт расчёт.': 'Chrome or Edge was not found: the solver runs in it.',
 }
 OWN_RULES = [
-    (r'^Мешают змее, должны исчезнуть: (\d+)\..*$', r'Rooms blocking the Snake: \1. Do not place new rooms.'),
+    (r'^В сумке было (\d+) из (\d+)$', r'\1 of \2 in the bag at the last scan'),
+    (r'^В сумке было (\d+) из (\d+), полная: лишний выброси$', r'\1 of \2 in the bag, full: drop a spare one'),
+    (r'^Лучше всего: (.*)$', r'Best: \1'), (r'^Уже хватает: (.*)$', r'Enough already: \1'),    (r'^Мешают змее, должны исчезнуть: (\d+)\..*$', r'Rooms blocking the Snake: \1. Do not place new rooms.'),
     (r'^Забери в этом забеге: (.*)$', r'Loot this run: \1'),
     (r'^Веди дорогу ближе к хранилищам: (.*)$', r'Bring the path closer to: \1'),
     (r'^Дороги из этих карт сюда нет, оставь на потом: (.*)$', r'These cards cannot reach, leave for later: \1'),
@@ -169,7 +176,6 @@ OWN_RULES = [
     (r'^Клавиша (.*) занята другой программой\. Поменяй её в настройках\.$', r'\1 is taken by another program. Change it in the settings.'),
     (r'^Есть новая версия: (.*)$', r'New version available: \1'),
     (r'^Версия (.*)$', r'Version \1'),
-    (r'^В игре открой консоль храма и нажми (.*)\. Настройки: (.*)\.$', r'Open the temple console in the game and press \1. Settings: \2.'),
     (r'^Прочитать храм  (.*)$', r'Read the temple  \1'),
 ]
 
