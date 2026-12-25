@@ -402,13 +402,23 @@
 
   // Что останется в сумке после этого хода: отсюда список медальонов знает, чего уже хватает.
   let bag = null
+  // Карты кончились, а медальоны ещё нажимают: новый снимок план не меняет, но видно, что уже сделано.
+  let live = null
+  const TIER = { I: 1, II: 2, III: 3, IV: 4 }
+  function pressed(row) {
+    const kind = Object.keys(art?.medallionArt || {}).find((k) => k !== 'add' && row.icon?.endsWith('/' + art.medallionArt[k] + '.webp'))
+    if (!kind) return false
+    if (!live.items.includes(kind)) return true
+    const m = row.text.match(/→ (I+V?|IV) ([A-I])([1-9]) with/)
+    return !!m && (live.board['ABCDEFGHI'.indexOf(m[2]) + (m[3] - 1) * 9]?.t || 0) >= TIER[m[1]]
+  }
   function pouch(body) {
     if (body.view !== 'plan' || rewards || !scan) return bag
-    const left = [...(JSON.parse(localStorage.getItem('temple-solver-v1') || '{}').inventory || [])]
+    const left = [...(live?.items || JSON.parse(localStorage.getItem('temple-solver-v1') || '{}').inventory || [])]
     const drop = (item) => left.includes(item) && left.splice(left.indexOf(item), 1)
     if (!clean) {
       for (const r of body.rows) for (const k in art?.medallionArt || {}) if (k !== 'add' && r.icon?.endsWith('/' + art.medallionArt[k] + '.webp')) drop(k)
-      for (const m of body.marks) if (m.hint?.startsWith('Use')) drop('add:' + ids[m.name])
+      if (!live) for (const m of body.marks) if (m.hint?.startsWith('Use')) drop('add:' + ids[m.name])
     }
     return (bag = left)
   }
@@ -449,6 +459,11 @@
       ...(clean && rewards ? { marks: [], optional: [], unseen: 0, rows: [{ text: 'Награды не ставь: они займут место змеи. Закрывай консоль.', warn: true, icon: '' }] } : {}),
       ...(clean && solver && !rewards && !open && showing && reviewing() ? sweep() : {}),
       ...extra,
+    }
+    if (live && body.view === 'plan' && !clean && !rewards) {
+      body.rows = body.rows.filter((r) => !pressed(r))
+      const still = medals(body.rows)
+      body.marks = body.marks.filter((m) => !m.up || still.some((t) => t.i === m.i))
     }
     body.medals = body.view === 'plan' && !clean ? medals(body.rows) : []
     if (body.view === 'plan' && body.mode === 'farm' && !clean && !rewards && !open && solver && reviewing()) {
@@ -634,6 +649,7 @@
     fixing = picking = false
     const covered = scan?.hidden || 0
     const solving = go.hasAttribute('data-solve')
+    live = null
     go.click() // руку запомнит обработчик клика ниже
     if (!solving) {
       await sleep(60)
@@ -684,6 +700,7 @@
           return say('Награды разложены, закрывай консоль.')
         }
         if (reviewing()) {
+          live = { items: (scan.raw.inventory?.items || []).filter(Boolean), board: scan.raw.board }
           modal().close()
           return say('Карт больше нет, запускай храм. После забега сними снова.')
         }

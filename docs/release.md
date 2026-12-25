@@ -8,6 +8,11 @@ In-game overlay for the Vaal temple in Path of Exile 2: shows right on the tiles
 - Auto mode (test): reads the temple by itself when the console opens.
 - English and Russian, your own hotkeys (Shift+F7).
 
+**New in 1.6.3**
+
+- Medallions window (F8): a new section at the bottom says what to do with the medallions left after this turn, which to discard, which to keep and what for.
+- Auto mode reads the console again when you use or discard a medallion, so the hints and the list stay up to date. Move the cursor off the temple and the medallions for that.
+
 **New in 1.6.2**
 
 - The plan now lists every room of the turn at once. Before, it could suggest one room and find more only after you placed it and pressed F7 again.

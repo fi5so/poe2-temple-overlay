@@ -23,7 +23,7 @@ import look
 import medallions
 from lang import tr
 
-VERSION = '1.6.2'
+VERSION = '1.6.3'
 NAME = 'Temple Builder Overlay'
 
 CODE = Path(__file__).resolve().parent  # файлы программы; в exe это временная папка
@@ -638,6 +638,7 @@ class Overlay:
         self.lit, self.hover_y = set(), None    # подсвеченные клетки наград и где был курсор на прошлом снимке
         self.placed = []            # клетки плана, где комната уже стоит
         self.again = False          # всё поставили и перечитали остаток руки
+        self.purse = self.seen = None  # медальоны на экране: на снимке и в прошлом кадре
         self.retry = None           # что было до такого перечитывания: вернёмся сюда, если снимок не прочтётся
         self.opened, self.tab, self.setup_spot, self.note, self.update = None, 'general', None, None, None
         w = self.picker.win
@@ -793,6 +794,7 @@ class Overlay:
                 time.sleep(0.08)
             error = take_shot()
             self.references, self.placed, self.base, self.scanned = [], [], None, time.time()
+            self.purse = None
             if error:
                 return self.say(error, 'error')
             self.finished = self.all_set = self.again = False
@@ -834,11 +836,17 @@ class Overlay:
         if self.retry and (data.get('edit') or data.get('pick') or data.get('done')):
             old, self.retry = self.retry, None
             if data.get('edit') or data.get('pick') or data.get('level') == 'error':  # перечитывали сами, правкой не мешаем
-                self.plan, self.placed, self.again = old
-                self.fresh, self.all_set, self.toast = False, True, None
+                self.plan, self.placed, self.again, self.base, self.all_set = old
+                self.fresh, self.toast = False, None
                 self.remember()
                 self.on_screen = bool(self.references)
                 return send('cancel')
+            if (data.get('message') or '').startswith('Карт больше нет') and data.get('marks'):  # об этом скажет сама панель
+                self.toast, self.fresh, self.plan = None, False, data
+                self.all_set, self.placed = True, [m['i'] for m in data['marks'] if not m.get('up')] or old[1]
+                self.remember()
+                self.on_screen = bool(self.references)
+                return
         self.plan = data
         if data.get('rewards') or data.get('mode') != 'rush':
             self.key_due = False
@@ -1008,6 +1016,13 @@ class Overlay:
             return self.auto_scan()  # ход сыгран или пропущен: счётчик внизу другой
         w = image.size[0]
         u, v = (x / w - g['x']) / g['dx'], (y / w - g['y']) / g['dy']
+        if self.purse is None:
+            self.purse = part(shot['image'], *PURSE)
+        purse, last = part(image, *PURSE), self.seen
+        self.seen = purse
+        away = not (abs(u) <= 9.5 and -1.5 <= v <= 17.5) and not x > w - 330 * k  # подсказка игры ничего не закрывает
+        if away and last and not p.get('rewards') and apart(purse, self.purse) > 2.5 and apart(purse, last) < 1:
+            return self.auto_scan(self.again, True)  # медальон нажали или выбросили: остаток и советы другие
         if self.all_set:
             return
         if self.covered:  # подсказка игры закрывала клетки: ждём, пока курсор уйдёт с храма
@@ -1037,12 +1052,12 @@ class Overlay:
         if self.ready():
             self.auto_scan(True)  # всё стоит: вдруг для остатка руки нашлись ещё ходы
 
-    def auto_scan(self, again=False):
+    def auto_scan(self, again=False, quiet=False):
         self.tries += 1
         hidden = self.hidden
-        old = (self.plan, self.placed, self.again)
+        old = (self.plan, self.placed, self.again, self.base, again or self.all_set)
         self.key('scan')
-        self.again, self.retry = again, old if again and self.fresh else None
+        self.again, self.retry = again, old if (again or quiet) and self.fresh else None
         if hidden:  # свёрнутое само не вылезает
             self.hidden, self.toast = True, None
 
@@ -1197,14 +1212,14 @@ class Overlay:
         key = json.dumps([mode, bag, self.pouch.hover, lang.language, scale, x, y, bool(clients)])
         if key != self.pouch.key or not self.pouch.shown:
             self.pouch.key = key
-            self.pouch.show(self.pouch_sheet(scale, mode, bag or []), x, y)
+            self.pouch.show(self.pouch_sheet(scale, mode, bag or [], bag is not None), x, y)
 
-    def pouch_sheet(self, scale, mode, bag):
+    def pouch_sheet(self, scale, mode, bag, known):
         s = look.Sheet(scale, self.icons, self.pouch.hover, 360)
         s.head(tr('Медальоны'), None, 'close:medals')
         full = len(bag) >= medallions.SLOTS
         if bag:
-            s.text(tr(f'В сумке было {len(bag)} из {medallions.SLOTS}' + (', полная: лишний выброси' if full else '')), look.WARN if full else look.DIM, 13)
+            s.text(tr(f'После этого хода в сумке {len(bag)} из {medallions.SLOTS}' + (': новые не влезут' if full else '')), look.WARN if full else look.DIM, 13)
         for kind, name, about, have, limit in medallions.advice(mode, bag):
             enough = limit and have >= limit
             word, color = ('не бери', look.DIM) if not limit else ('хватит', look.WARN) if enough else ('бери', look.GREEN)
@@ -1220,6 +1235,12 @@ class Overlay:
                         s.text(tr('Лучше всего: ' + ', '.join(good)), look.TEXT, 13)
                     if done:
                         s.text(tr('Уже хватает: ' + ', '.join(done)), look.WARN, 13)
+        s.line()
+        s.text(tr('Что делать с остатком'), look.GOLD, 16, True)
+        if not bag:
+            s.text(tr('После этого хода медальонов не останется.' if known else 'Открой консоль храма: посмотрю, что лежит в сумке.'), look.DIM, 13)
+        for kind, name, count, drop, why in medallions.leftovers(mode, bag, medallions.NAMES):
+            s.text(f"{tr('Удали' if drop else 'Придержи')}: {name}" + (f' ×{count}' if count > 1 else ''), look.BAN if drop else look.GREEN, 14, True, under=tr(why), ban=drop)
         return self.pouch.sheet(s)
 
     def draw_picker(self, rect):
@@ -1489,6 +1510,9 @@ FRAME = [Image.frombytes('L', (24, 10), bytes.fromhex(h)) for h in (
     '232827202b2d201b141407033739161a2321182d3b2f2f3f3722202a442b2c0b060605053a43263b361f213b4e313a3d2d29322d32482c1f0b080606'
     '3f251b27252126333c2f2b2f29282b1b3860291c0b08070720280f0a11131327391b1927222b2516222d2419090707082e2416111313101c2b12081a'
     '2527353a28202f2a220b0609353b323124361f2d271315101d1d272e241f21251d0c0609191b1b19171e1719170a090a161820201d181919150a0707')]
+
+
+PURSE = (('right', 2270, 660, 2550, 1055), (28, 40))  # список медальонов справа, ниже него уже мана
 
 
 def part(image, box, size, mode='L'):
