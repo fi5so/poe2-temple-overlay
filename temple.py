@@ -23,6 +23,7 @@ import medallions
 from lang import tr
 
 VERSION = '1.4.0'
+NAME = 'Temple Builder Overlay'
 
 CODE = Path(__file__).resolve().parent  # файлы программы; в exe это временная папка
 HERE = CODE                             # настройки, сохранённый сайт и прогресс
@@ -510,7 +511,7 @@ class Overlay:
         rect = game_rect(h) if h else (0, 0, user32.GetSystemMetrics(0), user32.GetSystemMetrics(1))
         k, s = CFG['keys'], look.Sheet(self.scale(rect), self.icons, None, 380)
         names = [(k['scan'], 'храм'), (k['medals'], 'медальоны'), (k['settings'], 'настройки')]
-        s.text(tr('Храм запущен'), look.GOLD, 18, True, icon=Image.open(CODE / 'icon.ico').convert('RGBA').resize((s.px(34),) * 2, Image.LANCZOS),
+        s.text(NAME, look.GOLD, 18, True, icon=Image.open(CODE / 'icon.ico').convert('RGBA').resize((s.px(34),) * 2, Image.LANCZOS),
                under='  ·  '.join(f'{key} {tr(name)}' for key, name in names if key))
         image = s.done()
         x, y = (rect[0] + rect[2] - image.width) // 2, rect[1] + int((rect[3] - rect[1]) * .06)
@@ -1341,7 +1342,7 @@ def open_site():
                 stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, creationflags=0x08000000)
             win32job.AssignProcessToJobObject(JOB, int(p._handle))
             return p
-    user32.MessageBoxW(0, tr('Не найден Chrome или Edge: в нём идёт расчёт.'), tr('Храм PoE2'), 0x30)
+    user32.MessageBoxW(0, tr('Не найден Chrome или Edge: в нём идёт расчёт.'), NAME, 0x30)
     raise SystemExit
 
 
@@ -1362,13 +1363,13 @@ TRAY = None
 def notify(text):
     """Сообщение у часов, когда игра не впереди."""
     if TRAY:
-        win32gui.Shell_NotifyIcon(1, (TRAY[0], 0, 0x10, *TRAY[1:], tr('Храм PoE2'), tr(text), 10, tr('Храм PoE2')))
+        win32gui.Shell_NotifyIcon(1, (TRAY[0], 0, 0x10, *TRAY[1:], NAME, tr(text), 10, NAME))
 
 
 def tray_name():
     """Подпись значка на выбранном языке."""
     if TRAY:
-        win32gui.Shell_NotifyIcon(1, (TRAY[0], 0, 4, *TRAY[1:], tr('Храм PoE2')))
+        win32gui.Shell_NotifyIcon(1, (TRAY[0], 0, 4, *TRAY[1:], NAME))
 
 
 def tray():
@@ -1392,7 +1393,7 @@ def tray():
     h = win32gui.CreateWindow('TempleTray', 'Храм', 0, 0, 0, 0, 0, 0, 0, 0, None)
     size = 32
     picture = win32gui.LoadImage(0, str(CODE / 'icon.ico'), 1, size, size, 0x10)
-    icon = (h, 0, 1 | 2 | 4, 0x0401, picture, tr('Храм PoE2'))
+    icon = (h, 0, 1 | 2 | 4, 0x0401, picture, NAME)
     win32gui.Shell_NotifyIcon(0, icon)
     global TRAY
     TRAY = (h, 0x0401, picture)
@@ -1421,7 +1422,7 @@ def main():
     try:
         server = Server(('127.0.0.1', PORT), Handler)
     except OSError:
-        user32.MessageBoxW(0, tr('Программа уже запущена: её значок у часов. Если значка нет, порт занят (port в config.json).'), tr('Храм PoE2'), 0x30)
+        user32.MessageBoxW(0, tr('Программа уже запущена: её значок у часов. Если значка нет, порт занят (port в config.json).'), NAME, 0x30)
         return
     threading.Thread(target=server.serve_forever, daemon=True).start()
     threading.Thread(target=hotkeys, daemon=True).start()

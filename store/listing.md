@@ -2,7 +2,7 @@
 
 Texts for Partner Center. Screenshots: `store/shots`.
 
-- **Name:** Temple Overlay
+- **Name:** Temple Builder Overlay
 - **Category:** Utilities & tools
 - **Price:** Free
 - **Privacy policy:** https://github.com/fi5so/poe2-temple-overlay/blob/main/PRIVACY.md
@@ -14,7 +14,7 @@ Texts for Partner Center. Screenshots: `store/shots`.
 
 Requires Google Chrome or Microsoft Edge, and the game Path of Exile 2.
 
-Temple Overlay is an unofficial fan-made helper for the Vaal temple in Path of Exile 2. It is not made, endorsed by or affiliated with Grinding Gear Games.
+Temple Builder Overlay is an unofficial fan-made helper for the Vaal temple in Path of Exile 2. It is not made, endorsed by or affiliated with Grinding Gear Games.
 
 Press a hotkey while the temple console is open. The overlay reads the temple from a screenshot, works out a good turn and draws right on the tiles which room goes where.
 
@@ -34,7 +34,7 @@ The planning is done by Temple Solver by HonorCodes, included under the MPL-2.0 
 
 Нужны Google Chrome или Microsoft Edge и игра Path of Exile 2.
 
-Temple Overlay: неофициальный помощник для храма Ваал в Path of Exile 2, сделан игроком. Программа не связана с Grinding Gear Games и не одобрена ею.
+Temple Builder Overlay: неофициальный помощник для храма Ваал в Path of Exile 2, сделан игроком. Программа не связана с Grinding Gear Games и не одобрена ею.
 
 Нажми клавишу, когда открыта консоль храма. Оверлей прочитает храм со снимка экрана, посчитает хороший ход и нарисует прямо на клетках, какую комнату куда ставить.
 
@@ -57,7 +57,7 @@ This is a classic Win32 desktop app (Python with tkinter) packaged as MSIX. It n
 ## Notes for certification
 
 The main feature needs the game Path of Exile 2 and access to its temple console. Without the game you can check the following:
-1. Start the app. "Temple overlay is running" appears at the top of the screen for a few seconds and a chest icon appears in the notification area.
+1. Start the app. "Temple Builder Overlay" appears at the top of the screen for a few seconds and a chest icon appears in the notification area.
 2. Click the icon, then open the settings: modes, language, hotkeys, medallion list, About.
 3. Right-click the icon and choose Quit.
 The app downloads no code. Its solver is included in the package and served only on 127.0.0.1 to a headless Chrome or Edge. Hotkeys work only while the game window is in front.

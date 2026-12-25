@@ -154,7 +154,7 @@ OWN = {
     'Программа только смотрит на экран: в игре ничего не нажимает и память не читает.': 'It only looks at the screen: it never presses anything in the game or reads its memory.',
     'Ходы считает Temple Solver, автор HonorCodes.': 'Moves are solved by Temple Solver by HonorCodes.',
     'Лицензия MPL-2.0. Проект не связан с Grinding Gear Games.': 'MPL-2.0 licence. Not affiliated with Grinding Gear Games.',
-    'Страница программы': 'Project page', 'Храм запущен': 'Temple overlay is running', 'храм': 'temple', 'медальоны': 'medallions', 'настройки': 'settings', 'Выход': 'Quit', 'Храм PoE2': 'PoE2 temple',
+    'Страница программы': 'Project page', 'храм': 'temple', 'медальоны': 'medallions', 'настройки': 'settings', 'Выход': 'Quit',
     'Программа уже запущена: её значок у часов. Если значка нет, порт занят (port в config.json).': 'Already running: see the icon near the clock. If there is no icon, the port is taken (port in config.json).',
     'Не найден Chrome или Edge: в нём идёт расчёт.': 'Chrome or Edge was not found: the solver runs in it.',
 }

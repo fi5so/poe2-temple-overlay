@@ -1,6 +1,6 @@
 # Privacy policy / Политика приватности
 
-Temple Overlay, version 1.4.0 and later. Updated 25 December 2026.
+Temple Builder Overlay, version 1.4.0 and later. Updated 25 December 2026.
 
 ## English
 
