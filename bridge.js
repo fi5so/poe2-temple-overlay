@@ -114,6 +114,9 @@
     }
     if (reviewing()) {
       for (const el of $('.controls .actions')?.children || []) {
+        const title = el.matches('.chips') ? text(el.previousElementSibling) : ''
+        if (['Loot this run', 'Behind the Architect'].includes(title)) // уже подключены ко входу: после забега обычно пропадают
+          rows.push({ text: title + ': ' + [...el.children].map(text).join(', '), warn: title === 'Loot this run', icon: src(el) })
         if (el.matches('.move, .order, .chips')) continue
         if (el.matches('.preserve')) for (const d of el.querySelectorAll(':scope > div')) add(d, true)
         else add(el, el.matches('.warning, .skip, .danger'))

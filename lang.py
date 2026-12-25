@@ -44,6 +44,8 @@ SITE_RULES = [
 ]
 # Остальные подсказки решателя. Куски бывают и без пробела между ними, поэтому \s*
 SITE_RULES += [
+    (r'^Loot this run: (.+)$', lambda m: 'Забери в этом забеге: ' + loot(m[1])),
+    (r'^Behind the Architect: (.+)$', lambda m: 'За Архитектором, без его убийства не пройти: ' + loot(m[1])),
     (r'^(Atziri|Architect) · Detour needed$', lambda m: WHO[m[1]] + ': нужен обход'),
     (r'^(Atziri|Architect) · Route open$', lambda m: WHO[m[1]] + ': дорога открыта'),
     (r'^(Atziri|Architect) · (\d+) gaps?$', lambda m: f'{WHO[m[1]]}: осталось клеток {m[2]}'),
@@ -72,6 +74,12 @@ SITE_RULES += [
     (r'^Hayoxi · (.+?)\s*Reroll before opening the temple\s*(\w\d)$', r'Нажми Hayoxi на \1 \2 до запуска храма'),
     (r'^Remove (.+?)\s*6/6 · .*$', r'Медальонов 6 из 6: выкинь \1'),
 ]
+
+
+def loot(rooms):
+    return rooms.replace('Infusers + boss', 'инфузеры и босс').replace('Infuser ·', 'инфузер ·')
+
+
 WHO = {'Atziri': 'Атзири', 'Architect': 'Архитектор'}
 REACH = {'Reach Atziri this turn.': '. Этим ходом дойдёшь'}
 SLOTS = (('Check tile', 'не распознано'), ('Hidden by tooltip', 'закрыто подсказкой'), ('Empty', 'пусто'),

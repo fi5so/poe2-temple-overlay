@@ -21,7 +21,7 @@ import lang
 import look
 from lang import tr
 
-VERSION = '1.2.6'
+VERSION = '1.2.7'
 
 CODE = Path(__file__).resolve().parent  # файлы программы; в exe это временная папка
 HERE = CODE                             # настройки, сохранённый сайт и прогресс
