@@ -23,7 +23,7 @@ import look
 import medallions
 from lang import tr
 
-VERSION = '1.6.5'
+VERSION = '1.6.6'
 NAME = 'Temple Builder Overlay'
 
 CODE = Path(__file__).resolve().parent  # файлы программы; в exe это временная папка
@@ -151,7 +151,10 @@ def send(command):
 # ---------- сайт через локальный адрес ----------
 # Сайт путает медальон Uromoti со светлой комнатой (Treasure Vault) с медальоном улучшения. Если картинка больше похожа
 # на комнату, чем на медальон, это Uromoti. Когда автор поменяет этот код, замена просто не сработает.
-FIXES = [# Лаборатория III запирает двери. Выйти можно, только взяв предмет или вставив кор, и то и другое будит стража: комнату теряем.
+FIXES = [# Synthflesh Lab игра не даёт ставить к казарме, которая соединена с Commander. Сайт знает этот запрет только для Spymaster.
+         (b"    id === 'spymaster' &&\n    adj[i].some((j) => b[j]?.id === 'garrison' && (has(",
+          b"    (id === 'spymaster' || id === 'synth') &&\n    adj[i].some((j) => b[j]?.id === 'garrison' && (has("),
+         # Лаборатория III запирает двери. Выйти можно, только взяв предмет или вставив кор, и то и другое будит стража: комнату теряем.
          ("'Don’t use the ' + name,".encode(),
           "name === 'Soul Core Infuser' ? 'Don’t enter the Alchemy Lab III, the doors lock:' : 'Don’t use the ' + name,".encode()),
          (b"    const medal = ids.get(name)\n    if (medal === 'add' ||",
@@ -184,12 +187,6 @@ FIXES = [# Лаборатория III запирает двери. Выйти м
           b"      if (d < 0.5 || d > 0.8 || u < 0 || v < 0 || u >= w || v >= h) continue\n      const k = 4 * (v * w + u)\n"
           b"      red += pixels[k] - pixels[k + 1]\n      all += pixels[k] + pixels[k + 1] + pixels[k + 2]\n    }\n  return red / all > 0.2\n}\n\n"
           b"function pathMask({ w, h, g }"),
-         # Комната не принимает рядом вторую такую же усиливающую комнату: игра не даёт поставить вторые Golem Works
-         # к той же кузнице. Проверено по снимкам игры (баги 27, 29 и 34 на сайте решателя и наш храм).
-         (b"function extendsAlternatingChain(board, from, id) {\n  const source = board[from].id\n",
-          b"const onlyOne = { golem: 'smithy', smithy: 'armoury', armoury: 'garrison', synth: 'transcendent' }\n"
-          b"function extendsAlternatingChain(board, from, id) {\n  const source = board[from].id\n"
-          b"  if (onlyOne[id] === source && adj[from].some((k) => board[k]?.id === id)) return true\n"),
          # За один расчёт сайт часто ставит одну комнату и останавливается, хотя после неё есть ещё ходы.
          # Считаем остаток руки заново, пока ходы находятся, и показываем сразу весь список.
          (b"export function calculatePlan(state) {\n",

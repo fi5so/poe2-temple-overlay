@@ -8,6 +8,10 @@ In-game overlay for the Vaal temple in Path of Exile 2: shows right on the tiles
 - Reads the temple by itself when the console opens. F7 reads it again by hand.
 - English and Russian, your own hotkeys (Shift+F7).
 
+**New in 1.6.6**
+
+- Fixed: the plan could put a Synthflesh Lab (the Prosthetic Research card) next to a Garrison connected to a Commander. The game does not allow that.
+
 **New in 1.6.5**
 
 - The hint for a tier III Alchemy Lab now says not to enter it: the doors lock, the only way out we found is the boss fight, and it can cost you the room.
