@@ -8,6 +8,12 @@ In-game overlay for the Vaal temple in Path of Exile 2: shows right on the tiles
 - Reads the temple by itself when the console opens. F7 reads it again by hand.
 - English and Russian, your own hotkeys (Shift+F7).
 
+**New in 1.6.8**
+
+- The advice now matches the Temple Solver site. The overlay used to add its own moves on top of the site's plan and remember old scans, so the two could disagree. Now the site's solver runs unchanged and every scan is read from scratch.
+- When the site is updated while the overlay is running, the overlay picks up the new version within about 10 minutes, no restart needed.
+- To get the same plan as on the site, use the same mode and the same "All 36 Temple Atlas points earned" setting in both.
+
 **New in 1.6.7**
 
 - Matches the new Temple Solver: the Snake now grows around old rooms and Paths, so there is nothing to clear first. The "Clear for the Snake" mode gave the opposite advice and is gone. If you used it, the overlay switches to Build temple.
