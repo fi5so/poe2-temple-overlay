@@ -4,9 +4,16 @@ In-game overlay for the Vaal temple in Path of Exile 2: shows right on the tiles
 
 - The turn plan is drawn on the temple: rooms, medallions, Architect rewards. Red marks what to leave alone, green what to loot.
 - F8: which medallions to take, which to skip and what to do with the rest.
-- Modes: Build temple, Smithies, Atziri run, Clear for the Snake.
+- Modes: Build temple, Smithies, Atziri run.
 - Reads the temple by itself when the console opens. F7 reads it again by hand.
 - English and Russian, your own hotkeys (Shift+F7).
+
+**New in 1.6.7**
+
+- Matches the new Temple Solver: the Snake now grows around old rooms and Paths, so there is nothing to clear first. The "Clear for the Snake" mode gave the opposite advice and is gone. If you used it, the overlay switches to Build temple.
+- Fixed: the overlay could say the Architect stands in a bad spot when the solver tells you to leave him alone. Now it only speaks up when he blocks the Snake.
+- New setting "All 36 Temple Atlas points earned": tick it if you have them all, so tier IV rooms are taken into account.
+- Russian text for the new hints: Snake progress and locked boss doors.
 
 **New in 1.6.6**
 

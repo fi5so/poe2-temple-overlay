@@ -193,17 +193,12 @@ def draw_board(plan, width, icons, shot):
         x = spot(m['i'])[0]
         if title and not future and not m.get('mask'):
             label(x, y + dy * .98 * S, title, color)
-    for m in clear:  # очистка: крест на лишних комнатах, рамка на хранилищах, которые пора забрать
+    for m in clear:  # крест на комнате, которую отдаём карте Sacrifice Room
         x, y = spot(m['i'])
-        color = GOLD if m['loot'] else '#e0573f'
-        outline(rhomb(x, y, .88), color, 7)
-        if m['loot']:
-            label(x, y + dy * .98 * S, tr('Забери'), color)
-        else:
-            if m.get('give'):
-                label(x, y + dy * .98 * S, tr('Отдай'), color)
-            for sign in (1, -1):
-                d.line([x - dx * .42 * S, y - dy * .42 * S * sign, x + dx * .42 * S, y + dy * .42 * S * sign], fill=color, width=9)
+        outline(rhomb(x, y, .88), '#e0573f', 7)
+        label(x, y + dy * .98 * S, tr('Отдай'), '#e0573f')
+        for sign in (1, -1):
+            d.line([x - dx * .42 * S, y - dy * .42 * S * sign, x + dx * .42 * S, y + dy * .42 * S * sign], fill='#e0573f', width=9)
     placed = {m['i']: m for m in marks}
     if rooms:  # номер клетки, как в подсказках: внизу внутри ромба, где нет других меток
         for i in sorted({*rooms, *placed}):

@@ -23,7 +23,7 @@ import look
 import medallions
 from lang import tr
 
-VERSION = '1.6.6'
+VERSION = '1.6.7'
 NAME = 'Temple Builder Overlay'
 
 CODE = Path(__file__).resolve().parent  # файлы программы; в exe это временная папка
@@ -39,6 +39,8 @@ try:
     CFG['keys'].update({k: v for k, v in mine.get('keys', {}).items() if k in CFG['keys']})
 except (OSError, ValueError):
     pass
+if CFG['mode'] == 'clean':  # такого режима больше нет: змейка сама растёт вокруг старых комнат
+    CFG['mode'] = 'farm'
 lang.language = CFG['language'] or lang.system()
 DEFAULT = json.loads((CODE / 'config.json').read_text(encoding='utf-8'))
 DEFAULT_KEYS, DEFAULT_PANEL = DEFAULT['keys'], DEFAULT['panel']
@@ -50,7 +52,7 @@ ORIGIN = f'http://127.0.0.1:{PORT}'
 
 def save(**changes):
     CFG.update(changes)
-    keep = ('keys', 'language', 'mode', 'list', 'names', 'count', 'crystals', 'light', 'gems', 'tray', 'with_game', 'size', 'updates', 'stream', 'panel', 'bag')
+    keep = ('keys', 'language', 'mode', 'atlas', 'list', 'names', 'count', 'crystals', 'light', 'gems', 'tray', 'with_game', 'size', 'updates', 'stream', 'panel', 'bag')
     MINE.write_text(json.dumps({k: CFG[k] for k in keep}, ensure_ascii=False, indent=2), encoding='utf-8')
 
 
@@ -160,21 +162,6 @@ FIXES = [# Synthflesh Lab игра не даёт ставить к казарм�
          (b"    const medal = ids.get(name)\n    if (medal === 'add' ||",
           b"    const medal = ids.get(name)\n    const [room, alike] = roomIcon(x, y, dx)\n"
           b"    if (alike > score && alike > 0.58 && medallionRooms.includes(room)) return 'add:' + room\n    if (medal === 'add' ||"),
-         # Комнату можно улучшить медальоном один раз, и после этого игра пишет её уровень зелёным, а не жёлтым.
-         # Сайт цвет не смотрит и советовал улучшать повторно. (синий-красный)/сумма: у зелёных около 0, у жёлтых ниже -0.05.
-         (b"      board[i] = { id, t: tier }\n",
-          b"      board[i] = { id, t: tier, ...(tier > minimum(id) ? { upgraded: greenTier(image, cx, cy, dx, dy) } : {}) }\n"),
-         (b"export function readLayout(",
-          b"function greenTier({ w, pixels }, x, y, dx, dy) {\n  const dots = []\n"
-          b"  for (let j = Math.round(y + 0.225 * dy); j <= y + 0.39 * dy; j++)\n"
-          b"    for (let i = Math.round(x + 0.08 * dx); i <= x + 0.57 * dx; i++) dots.push((j * w + i) * 4)\n"
-          b"  dots.sort((a, b) => pixels[b + 1] - pixels[a + 1])\n  let tint = 0\n  let all = 1\n"
-          b"  for (const k of dots.slice(0, Math.max(6, dots.length / 12))) {\n    tint += pixels[k + 2] - pixels[k]\n"
-          b"    all += pixels[k] + pixels[k + 1] + pixels[k + 2]\n  }\n  return tint / all > -0.03\n}\n\nexport function readLayout("),
-         (b"  if (same) return recordedRoom({ ...same, t, mask })\n",
-          b"  const used = typeof card.upgraded === 'boolean' ? { upgraded: card.upgraded || (t === 4 ? false : undefined) } : {}\n"
-          b"  if (same) return recordedRoom({ ...same, t, mask, ...used })\n"),
-         (b"  return recordedRoom(tile(id, t, mask))\n}\n\nfunction readBoard", b"  return recordedRoom({ ...tile(id, t, mask), ...used })\n}\n\nfunction readBoard"),
          # Карту Sacrifice Room в руке сайт не ждёт и путает с другими. Узнаём по красному ромбу внутри:
          # доля красного у неё 0.33, у остальных карт до 0.07 (проверено на 930 местах снимков).
          (b"          const [id, score] = roomIcon(x, y, size / 2.2)\n          if (score > 0.6) return offered",
@@ -225,7 +212,7 @@ FIXES = [# Synthflesh Lab игра не даёт ставить к казарм�
 
 # Чего нельзя делать в забеге: не открывать, не трогать, не убивать. Такие строки и клетки красные.
 FORBIDDEN = re.compile(r'^(Don’t |Leave the central vault|Skip the Architect|Skip Atziri|Skip Royal Access|Keep the Architect alive)|не бери|не ставь')
-LOOT = re.compile(r'^(Loot this run|Забери в этом забеге)')  # а это забрать обязательно: зелёным
+LOOT = re.compile(r'^Loot this run')  # а это забрать обязательно: зелёным
 
 
 def tone(row):
@@ -455,8 +442,7 @@ def listen(action):
 
 
 # ---------- окна поверх игры ----------
-MODES = [('farm', 'Строим храм', 'assets/IconVault.webp'), ('smithies', 'Кузницы', 'assets/IconSmithy.webp'), ('rush', 'Атзири', 'assets/IconAtziri.webp'),
-         ('clean', 'Очистка под змею', 'assets/IconArchitect.webp')]
+MODES = [('farm', 'Строим храм', 'assets/IconVault.webp'), ('smithies', 'Кузницы', 'assets/IconSmithy.webp'), ('rush', 'Атзири', 'assets/IconAtziri.webp')]
 
 WNDPROC = ctypes.WINFUNCTYPE(ctypes.c_ssize_t, wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM)
 user32.SetWindowPos.argtypes = [wintypes.HWND, wintypes.HWND, ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_int, wintypes.UINT]
@@ -784,8 +770,6 @@ class Overlay:
             if not self.mode_due:
                 send(name)
             return
-        if name == 'goal' and self.plan.get('mode') == 'clean':
-            return
         if name == 'goal':
             name = 'view:plan' if self.plan.get('view') == 'goal' else 'view:goal'
         if name == 'scan':
@@ -874,10 +858,8 @@ class Overlay:
                 if (data.get('message') or '').startswith('Карт больше нет'):  # всё уже поставлено, старые метки не нужны
                     self.all_set, self.placed = True, [m['i'] for m in data.get('marks', []) if not m.get('up')]
                 self.on_screen = bool(self.references) and data.get('level') != 'error'
-        if data.get('cleaned') and data.get('done') and CFG['mode'] == 'clean':  # место есть, дальше строим
-            save(mode='farm')
-            send('farm')
-            return self.say('Место под змею готово, дальше строим её.', 'info', 12)
+        if data.get('atlas', CFG['atlas']) != CFG['atlas'] and not (data.get('edit') or data.get('pick') or data.get('dialog')):
+            send(f"atlas:{int(CFG['atlas'])}")
         now = data.get('mode')
         if self.mode_due and now and not data.get('edit') and not data.get('pick'):
             self.mode_due = False
@@ -897,6 +879,9 @@ class Overlay:
         elif what == 'list':
             save(list=not CFG['list'])
             self.console, self.before, self.placed, self.tries = False, None, [], 0
+        elif what == 'atlas':
+            save(atlas=not CFG['atlas'])
+            send(f"atlas:{int(CFG['atlas'])}")
         elif what in ('tray', 'with_game', 'names', 'count'):
             save(**{what: not CFG[what]})
         elif what == 'stream':
@@ -1316,10 +1301,10 @@ class Overlay:
             s.text(tr('Считаю ход…'), look.DIM)
         elif p.get('guided'):
             s.text(tr('Забег идёт. Вернёшься, открой храм.' if auto() else f"Забег идёт. Вернёшься, открой храм и нажми {CFG['keys']['scan']}."), look.DIM)
-        elif self.again and p.get('view') == 'plan' and p.get('mode') != 'clean' and not p.get('rewards') and not [m for m in p.get('marks', []) if not m.get('up')]:
+        elif self.again and p.get('view') == 'plan' and not p.get('rewards') and not [m for m in p.get('marks', []) if not m.get('up')]:
             s.text(tr('Больше ставить нечего. Осталось нажать медальоны, потом с зажатым Ctrl Run Temple.' if p.get('medals') else 'Больше ставить нечего. Зажми Ctrl и жми Run Temple.'), look.GREEN, 17, True)
         elif self.ready():
-            s.text(tr('Дорога стоит. Зажми Ctrl и жми Run Temple.' if p.get('mode') == 'clean' else 'Комнаты стоят. Осталось нажать медальоны и Run Temple.' if p.get('medals') else 'Всё стоит, жми Run Temple.'), look.GREEN, 17, True)
+            s.text(tr('Комнаты стоят. Осталось нажать медальоны и Run Temple.' if p.get('medals') else 'Всё стоит, жми Run Temple.'), look.GREEN, 17, True)
         if fixing:
             (self.edit_sheet if p.get('edit') else self.pick_sheet)(s, icon)
             return self.panel.sheet(s)
@@ -1354,7 +1339,7 @@ class Overlay:
         steps = [(tr(p[k]), c, st, None) for k, c, st in (('primary', 'done', 'main'), ('alt', 'alt', '')) if p.get(k)]
         if steps:
             s.buttons(steps)
-        if p.get('view') and p.get('mode') != 'clean':
+        if p.get('view'):
             s.buttons([(tr('Этот ход'), 'view:plan', 'on' if p['view'] == 'plan' else '', None),
                        (tr('Что дальше'), 'view:goal', 'on' if p['view'] == 'goal' else '', None)])
         last = ([(tr('Отмена'), 'undo', '', None)] if p.get('undo') else []) + \
@@ -1386,12 +1371,10 @@ class Overlay:
         if self.tab == 'general':
             now = CFG['mode'] or self.plan.get('mode')
             s.text(tr('Режим'), look.DIM, 14)
-            s.buttons([(tr(t), k, 'on' if now == k else '', icon(i, 24)) for k, t, i in MODES[:3]], 38)
-            s.buttons([(tr(t), k, 'on' if now == k else '', icon(i, 24)) for k, t, i in MODES[3:]], 38)
-            if now == 'clean':
-                s.text(tr('Новых комнат не ставим, пока старые не освободят место. Потом сам переключится на «Строим храм».'), look.DIM, 13)
+            s.buttons([(tr(t), k, 'on' if now == k else '', icon(i, 24)) for k, t, i in MODES], 38)
             if CFG['mode'] and self.mode_due:
                 s.text(tr('Новый режим сработает со следующего снимка храма.'), look.DIM, 13)
+            s.check(tr('Взяты все 36 очков Атласа для храма'), 'set:atlas', CFG['atlas'])
             s.text(tr('Язык'), look.DIM, 14)
             s.buttons([(t, f'set:lang:{k}', 'on' if lang.language == k else '', None) for k, t in (('ru', 'Русский'), ('en', 'English'))])
             s.text(tr('Размер панели'), look.DIM, 14)

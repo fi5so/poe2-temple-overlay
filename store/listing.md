@@ -23,7 +23,7 @@ Press a hotkey while the temple console is open. The overlay reads the temple fr
 
 - Numbered tiles show which rooms to place and in what order.
 - Marks show where to use protection and upgrade medallions.
-- Modes: build the temple, Smithies, Atziri run, clear the temple for a Snake.
+- Modes: build the temple, Smithies, Atziri run.
 - A list tells you which medallions to take during a run.
 - Interface in English and Russian.
 

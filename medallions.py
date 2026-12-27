@@ -16,8 +16,6 @@ def advice(mode, bag):
         limit.update(upgrade=1, lock=1)
     if mode == 'smithies':
         limit.update(extra=0)
-    if mode == 'clean':  # защищать и открывать награды сейчас незачем
-        limit.update(lock=1, extra=0)
     about = {'add': 'добавляет комнату', 'reroll': 'меняет неразложенные карты', 'upgrade': '+1 уровень комнате', 'lock': 'защищает комнату от пропажи',
              'extra': 'ещё одна награда Архитектора', 'reward': 'меняет награду Архитектора', 'waystone': 'случайный мод карты на храм'}
     names = {'add': 'Uromoti', 'reroll': 'Puhuarte', 'upgrade': 'Quipolatl', 'lock': 'Juatalotli', 'extra': 'Estazunti', 'reward': 'Hayoxi', 'waystone': 'Zantipi'}

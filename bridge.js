@@ -3,6 +3,7 @@
   if (location.search !== '?overlay') return // слушается программу только её собственная страница
   const $ = (s, root = document) => root.querySelector(s)
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
+  const saved = () => JSON.parse(localStorage.getItem('temple-solver-v1') || '{}') // состояние сайта
   const text = (el) => (el?.innerText || el?.textContent || '').replace(/\s*\n\s*/g, ' ').replace(/\s+/g, ' ').trim()
   const modal = () => $('#modal')
   const primary = () => $('.controls .cta .primary') || $('.controls .cta button')
@@ -23,10 +24,8 @@
   let stuck = false // сайт ждёт действия, которое снимок сам не закрыл
   const ids = {} // название комнаты на сайте -> id
   import('/rooms.mjs').then(({ rooms }) => { for (const id in rooms) ids[rooms[id].name] = id })
-  // очистка под змею: сайт такого режима не знает, считаем сами его же правилами
-  let clean = false
   let solver = null
-  Promise.all(['engine', 'layouts', 'state', 'encounters', 'rooms'].map((m) => import(`/${m}.mjs`))).then(([engine, layouts, turns, encounters, rooms]) => { solver = { engine, layouts, turns, encounters, ...rooms } })
+  Promise.all(['engine', 'encounters', 'rooms'].map((m) => import(`/${m}.mjs`))).then(([engine, encounters, rooms]) => { solver = { engine, encounters, ...rooms } })
   let art = null
   import('/icons.mjs').then((m) => { art = m })
 
@@ -241,60 +240,34 @@
     })
   }
 
-  // Как стоит Архитектор. После убийства он встаёт на случайную пустую клетку, поэтому сравниваем его место со всеми пустыми.
+  // Мешает ли Архитектор змейке, решает сайт. Мы добавляем только шанс: после убийства он встаёт на случайную пустую клетку.
   let judged = {}
   function tenant(rows) {
-    const told = rows.map((r) => r.text.match(/^(Skip|Fight) the Architect/)?.[1]).find(Boolean) // дорога до него есть уже в этом ходу
-    const state = JSON.parse(localStorage.getItem('temple-solver-v1') || '{}')
-    const key = JSON.stringify([told, state.board, state.hand, state.farm, state.snake])
-    if (judged.key !== key) judged = { key, row: housing(state, solver, told) }
+    if (!rows.some((r) => /^(Move|Fight) the Architect/.test(r.text))) return null
+    const state = saved()
+    const key = JSON.stringify([state.board, state.hand, state.inventory, state.farm, state.snake])
+    if (judged.key !== key) judged = { key, row: moving(state, solver.engine) }
     return judged.row
   }
-  function housing(state, { engine, turns }, told) {
-    const { adj, coord, linked, reachable, chainFor } = engine
+  function moving(state, { layoutFor, coord }) {
     const { board } = state
-    const LONG = 32 // с такой длины цепочки решатель считает, что Архитектор её замыкает
-    const boss = board?.findIndex((c) => c?.id === 'architect') ?? -1
-    if (boss < 0) return null
-    const bare = board.slice()
-    bare[boss] = null
-    const depth = new Map([[76, 0]])
-    for (const [i, d] of depth) for (const j of linked(bare, i)) if (!depth.has(j)) depth.set(j, d + 1)
-    const active = reachable(bare)
-    const room = (wall) => { // сколько пустых клеток цепочка ещё может занять
-      const seen = new Set()
-      for (const i of active) for (const j of adj[i]) if (!bare[j] && j !== wall) seen.add(j)
-      for (const i of seen) for (const j of adj[i]) if (!bare[j] && j !== wall) seen.add(j)
-      return seen.size
-    }
-    const all = room(-1)
-    const flaw = (i) => {
-      const next = bare.slice()
+    const boss = board.findIndex((c) => c?.id === 'architect')
+    if (boss < 0 || !layoutFor?.(state)?.moveBoss) return null
+    const free = board.flatMap((c, i) => (c ? [] : [i]))
+    const good = free.filter((i) => {
+      const next = board.slice()
       next[i] = board[boss]
-      const chain = chainFor(next, state)
-      if (chain && !chain.adaptive) // змейка по готовой схеме: ей нужна одна клетка, мешают клетки на пути
-        return i !== chain.plan.anchor && chain.plan.route.has(i) ? 'он на пути змейки' : ''
-      if (chain?.anchored) return ''
-      const near = linked(next, i).filter((j) => depth.has(j)).map((j) => depth.get(j) + 1)
-      if (near.length && Math.max(...near) < LONG) return 'цепочка упёрлась в него слишком рано'
-      const lost = all - 1 - room(i)
-      return lost >= 4 ? 'он отрезает место для комнат: ' + lost : ''
-    }
-    const why = flaw(boss)
-    if (!why) return null
-    const free = bare.flatMap((c, i) => (c || i === boss ? [] : [i]))
-    const chance = Math.round((100 * free.filter((i) => !flaw(i)).length) / Math.max(1, free.length))
-    const at = 'Архитектор на ' + coord(boss) + ' стоит плохо: ' + why + '. '
-    if (!told && turns.skipFight(board, state, 'architect')) return null // дороги к нему нет, и вести её рано
-    if (told === 'Skip') return { text: at + 'Пока не убивай: потеря комнат дороже.', icon: '' }
-    if (chance < 50 && !chainFor(board, state)?.relocating) return { text: at + 'Но переезд вряд ли поможет: шанс ' + chance + '%.', icon: '' }
-    return { text: at + (told ? 'Убей его, он переедет.' : 'Доведи дорогу и убей, он переедет.') + ' Шанс на место лучше: ' + chance + '%.', warn: true, icon: '' }
+      next[boss] = null
+      return !layoutFor({ ...state, board: next })?.moveBoss
+    })
+    const chance = Math.round((100 * good.length) / Math.max(1, free.length))
+    return { text: 'Архитектор на ' + coord(boss) + ' мешает змейке: убей его, и он переедет. Шанс на место лучше: ' + chance + '%.', warn: true, icon: '' }
   }
 
   // Карта Sacrifice Room: убирает комнату и поднимает уровень Sacrificial Chamber. Какую отдать, решает планировщик сайта.
   let given = {}
   function sacrifice(marks, medals) {
-    const state = JSON.parse(localStorage.getItem('temple-solver-v1') || '{}')
+    const state = saved()
     const key = JSON.stringify([state.board, state.rush, state.smithies, marks.map((m) => [m.i, m.name]), medals])
     if (given.key !== key) given = { key, plan: offer(state, solver, marks, medals) }
     return given.plan
@@ -316,88 +289,7 @@
     const spare = pick()
     const at = (i) => rooms[board[i].id].name + ' на ' + engine.coord(i)
     return say('Карта Sacrifice Room: отдай ' + at(best) + ', ' + at(altar) + ' станет ' + 'I'.repeat(board[altar].t + 1) + '.' +
-      (spare === undefined ? '' : ' Если игра не даёт, то ' + at(spare) + '.'), [{ i: best, loot: false, give: true }])
-  }
-
-  let swept = {}
-  // Что должно исчезнуть, чтобы решатель начал строить змею, и какой дорогой дойти до мешающих хранилищ.
-  function sweep() {
-    const state = JSON.parse(localStorage.getItem('temple-solver-v1') || '{}')
-    const key = JSON.stringify([state.board, state.hand])
-    if (swept.key === key) return swept.plan
-    const { engine, layouts, rooms, restricted } = solver
-    const { coord, adj, reachable } = engine
-    const { board } = state
-    const st = { ...state, snake: true, smithies: false, rush: false, recovering: false, hand: [], inventory: [] }
-    const mixed = (b) => !!engine.chainFor(b, st)?.adaptive
-    const vault = (c) => restricted.includes(c?.id) && c.id !== 'access'
-    const boss = board.findIndex((c) => c?.id === 'architect')
-    let free = board.slice()
-    let gone = []
-    if (mixed(board)) {
-      const all = board.flatMap((c, i) => (c && i !== 76 && i !== boss && !restricted.includes(c.id) ? [i] : []))
-      for (const i of all) free[i] = null
-      // возвращаем всё, что змее не мешает: сначала дороги, потом комнаты уровнем выше
-      if (mixed(free)) gone = all
-      else for (const i of all.sort((a, b) => (board[b].id === 'path') - (board[a].id === 'path') || board[b].t - board[a].t)) {
-        const next = free.slice()
-        next[i] = board[i]
-        if (mixed(next)) gone.push(i)
-        else free = next
-      }
-    }
-    const { blocked, plan } = layouts.chooseLayout(free, boss, [])
-    const block = blocked.filter((i) => vault(board[i]))
-    const active = reachable(board)
-    const goals = block.filter((i) => !active.has(i))
-    // Дорога одной цепочкой из карт в руке: чем больше хранилищ, тем лучше, потом чем короче.
-    let best = null
-    let budget = 15000
-    const cards = (state.hand || []).filter((c) => c.id === 'path')
-    const gap = (now, i) => Math.min(...goals.filter((q) => !now.has(q)).map((q) => Math.abs((q % 9) - (i % 9)) + Math.abs(Math.floor(q / 9) - Math.floor(i / 9))))
-    // комнаты уже ушли, а карт до хранилища не хватает: подводим дорогу ближе, дойдём в следующих забегах
-    const part = !gone.length
-    const first = goals.length ? Math.min(...[...active].map((i) => gap(active, i))) : 0
-    const walk = (b, now, from, left, steps) => {
-      const got = goals.filter((i) => now.has(i)).length
-      const score = got * 100 - steps.length - 3 * steps.filter((s) => plan.route.has(s.i) && !plan.road.includes(s.i)).length
-      const near = part && !got && steps.length ? 5 * (first - gap(now, steps.at(-1).i)) + score : 0
-      if ((got || near > 0) && (!best || (got ? score + 1000 : near) > best.score)) best = { score: got ? score + 1000 : near, steps, active: now }
-      if (!left.length || goals.every((i) => now.has(i))) return
-      for (const i of from) {
-        if (b[i]) continue
-        if (!part && gap(now, i) > left.length) continue
-        const near = adj[i].filter((j) => now.has(j))
-        for (const mask of new Set(left.map((c) => c.mask))) {
-          const card = left.find((c) => c.mask === mask)
-          if (budget-- < 0) return
-          if (!engine.eligible(b, i, card, near, now)) continue
-          const next = b.slice()
-          next[i] = engine.tile('path', 1, mask)
-          walk(next, reachable(next), adj[i], left.filter((c) => c !== card), [...steps, { i, mask }])
-        }
-      }
-    }
-    if (goals.length) walk(board, active, [...engine.options(board, active).keys()], cards, [])
-    const now = best?.active || active
-    const at = (list) => list.map((i) => (vault(board[i]) ? rooms[board[i].id].name + ' · ' : '') + coord(i)).join(', ')
-    const loot = board.flatMap((c, i) => (vault(c) && now.has(i) ? [i] : []))
-    const later = block.filter((i) => !now.has(i))
-    const rows = []
-    const row = (text, warn = false) => rows.push({ text, warn, icon: '' })
-    if (gone.length) row('Мешают змее, должны исчезнуть: ' + gone.length + '. Новые комнаты не ставь.')
-    else if (block.length) row('Комнаты змее больше не мешают, остались хранилища. Новые комнаты не ставь.')
-    if (loot.length) row('Забери в этом забеге: ' + at(loot), true)
-    if (later.length) row((best && !loot.length ? 'Веди дорогу ближе к хранилищам: ' : 'Дороги из этих карт сюда нет, оставь на потом: ') + at(later))
-    if (gone.length && now.has(boss)) row('Убей Архитектора на ' + coord(boss) + ': пропадёт больше комнат.', true)
-    if (gone.length || block.length) row('Зажми Ctrl и жми Run Temple: лишние карты сгорят. После забега закрой храм.')
-    swept = { key, plan: {
-      title: 'Очистка под змею', view: 'plan', route: [], undo: false, primary: '', alt: '', rows,
-      marks: (best?.steps || []).map((s, n) => ({ i: s.i, n: n + 1, name: 'Path', icon: '', at: coord(s.i), mask: s.mask, hint: '', card: null })),
-      clear: [...gone.map((i) => ({ i, loot: false })), ...loot.map((i) => ({ i, loot: true }))],
-      cleaned: !gone.length && !block.length,
-    } }
-    return swept.plan
+      (spare === undefined ? '' : ' Если игра не даёт, то ' + at(spare) + '.'), [{ i: best }])
   }
 
   // Что останется в сумке после этого хода: отсюда список медальонов знает, чего уже хватает.
@@ -414,12 +306,10 @@
   }
   function pouch(body) {
     if (body.view !== 'plan' || rewards || !scan) return bag
-    const left = [...(live?.items || JSON.parse(localStorage.getItem('temple-solver-v1') || '{}').inventory || [])]
+    const left = [...(live?.items || saved().inventory || [])]
     const drop = (item) => left.includes(item) && left.splice(left.indexOf(item), 1)
-    if (!clean) {
-      for (const r of body.rows) for (const k in art?.medallionArt || {}) if (k !== 'add' && r.icon?.endsWith('/' + art.medallionArt[k] + '.webp')) drop(k)
-      if (!live) for (const m of body.marks) if (m.hint?.startsWith('Use')) drop('add:' + ids[m.name])
-    }
+    for (const r of body.rows) for (const k in art?.medallionArt || {}) if (k !== 'add' && r.icon?.endsWith('/' + art.medallionArt[k] + '.webp')) drop(k)
+    if (!live) for (const m of body.marks) if (m.hint?.startsWith('Use')) drop('add:' + ids[m.name])
     return (bag = left)
   }
 
@@ -455,22 +345,20 @@
       pick: open ? targets() : null,
       geometry,
       ...(rewards ? { rewards: true, unseen: rewards.unseen.length, marks: rewards.marks, optional: rewards.optional, rows: rewards.rows, route: [], rooms: [], view: '', undo: false, primary: '', alt: '', title: 'Rewards', loading: false } : {}),
-      ...(clean ? { mode: 'clean' } : {}),
-      ...(clean && rewards ? { marks: [], optional: [], unseen: 0, rows: [{ text: 'Награды не ставь: они займут место змеи. Закрывай консоль.', warn: true, icon: '' }] } : {}),
-      ...(clean && solver && !rewards && !open && showing && reviewing() ? sweep() : {}),
+      atlas: !!saved().atlasReady,
       ...extra,
     }
-    if (live && body.view === 'plan' && !clean && !rewards) {
+    if (live && body.view === 'plan' && !rewards) {
       body.rows = body.rows.filter((r) => !pressed(r))
       const still = medals(body.rows)
       body.marks = body.marks.filter((m) => !m.up || still.some((t) => t.i === m.i))
     }
-    body.medals = body.view === 'plan' && !clean ? medals(body.rows) : []
-    if (body.view === 'plan' && body.mode === 'farm' && !clean && !rewards && !open && solver && reviewing()) {
+    body.medals = body.view === 'plan' ? medals(body.rows) : []
+    if (body.view === 'plan' && body.mode === 'farm' && !rewards && !open && solver && reviewing()) {
       const row = tenant(body.rows)
       if (row) body.rows = [...body.rows.filter((r) => r.text !== 'Move the Architect'), row]
     }
-    if (scan?.altar && body.view === 'plan' && !clean && !rewards && !open && solver && reviewing() && !body.loading) {
+    if (scan?.altar && body.view === 'plan' && !rewards && !open && solver && reviewing() && !body.loading) {
       const { row, clear } = sacrifice(body.marks, body.medals)
       body.rows = [row, ...body.rows]
       body.clear = clear
@@ -567,7 +455,7 @@
       ]
       return
     }
-    const state = JSON.parse(localStorage.getItem('temple-solver-v1') || '{}')
+    const state = saved()
     const board = Array.from({ length: 81 }, (_, i) => {
       const c = rewards.board[i]
       return c ? engine.tile(c.id, c.t || engine.minimum(c.id), c.mask ?? 15) : null
@@ -737,18 +625,9 @@
 
   // ---------- кнопки панели ----------
   const MODES = ['farm', 'smithies', 'rush']
-  const ALLOWED = [...MODES, 'clean', 'undo', 'view:plan', 'view:goal']
+  const ALLOWED = [...MODES, 'undo', 'view:plan', 'view:goal']
 
   async function choose(act) {
-    if (act === 'clean') {
-      clean = true
-      act = 'farm'
-      if ($('.strategy .active')?.dataset.act === 'farm') return report()
-    } else if (MODES.includes(act)) {
-      const was = clean
-      clean = false
-      if (was && $('.strategy .active')?.dataset.act === act) return report()
-    }
     if (!rewards && act.startsWith('view:') && !reviewing()) return
     const b = $(`[data-act="${act}"]`)
     if (!b || b.disabled) return report() // сейчас не сменить: программа повторит после снимка
@@ -760,8 +639,21 @@
     report()
   }
 
+  // «Взяты все 36 очков Атласа»: на сайте это кнопка в справке, без неё он не предлагает комнаты IV уровня
+  function atlas(on) {
+    if (!!saved().atlasReady === on || modal().open) return report()
+    const b = document.createElement('button')
+    b.dataset.act = 'ready'
+    b.hidden = true
+    document.body.append(b)
+    b.click()
+    b.remove()
+    setTimeout(report, 80)
+  }
+
   function press(kind) {
     if (busy) return
+    if (kind.startsWith('atlas:')) return atlas(kind === 'atlas:1')
     if (kind.startsWith('pick:')) {
       if (!rewards) return
       const n = Number(kind.slice(5))

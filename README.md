@@ -68,12 +68,11 @@ You can change the hotkeys in the settings. They work only while the game is in 
 
 ## Modes
 
-- **Build temple**: the usual mode, grows the temple for loot.
+- **Build temple**: the usual mode, grows the temple for loot. The Snake grows around old rooms and Paths, so there is nothing to clear first.
 - **Smithies**: builds high-tier Smithies.
 - **Atziri run**: the shortest way to the boss. After killing the Architect you must take the Royal Access card in the console, it is the key to Atziri: hover it to see where to place it.
-- **Clear for the Snake**: crosses out the rooms that block the Snake, leads a path to the vaults in the way and switches to "Build temple" by itself once there is room. Do not place new rooms in this mode.
 
-![Clear for the Snake](docs/clean.en.jpg)
+**36 Atlas points**: if you have every Temple Atlas point, tick the box in the settings so tier IV rooms are taken into account.
 
 **Crystal counter**: turn on "Crystal counter on screen" in the settings, and a small badge always shows your energised crystals, such as 14/60. The number comes from the Temple Console and from the Vaal Beacon tooltip on a map, where the crystal you are taking is already added. While the settings are open, you can drag the badge anywhere. Beacon tooltips are read only in the English game client. The counter takes a few percent of the CPU, so it is off by default.
 

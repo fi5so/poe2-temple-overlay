@@ -2,6 +2,7 @@
   "keys": {"scan": "F7", "settings": "Shift+F7", "overlay": "F6", "medals": "F8", "done": "Ctrl+F7", "alt": "", "goal": "", "fix": "", "undo": "", "farm": "", "smithies": "", "rush": ""},
   "language": "",
   "mode": "",
+  "atlas": false,
   "list": true,
   "names": true,
   "count": false,

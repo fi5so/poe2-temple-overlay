@@ -7,7 +7,7 @@ language = 'ru'
 SITE = {
     'Rerolled in game': 'Карты перекрутил', 'Skip reroll': 'Не перекручивать', 'Solve turn': 'Посчитать ход',
     'Solve rush': 'Посчитать ран', 'Solve now': 'Посчитать', 'Update your temple': 'Забег', 'After Atziri': 'Забег',
-    'The Architect': 'Забег', 'Atziri': 'Забег', 'Match your temple': 'Новый храм', 'Future route': 'Что дальше',
+    'The Architect': 'Забег', 'Atziri': 'Забег', 'Match your temple': 'Новый храм', 'Future route': 'Что дальше', 'Boss route': 'Дорога к боссу',
     'Rewards': 'Награды Архитектора', 'Keep building on your chain': 'Продолжай цепочку',
     'Use Uromoti first': 'сначала Uromoti', 'Enter replacement cards': 'Новые карты', 'Current layout': 'Храм сейчас',
     'Mark the Architect or Royal Access': 'Не вижу Архитектора', 'Route blocked · Check the layout': 'Дорога перекрыта',
@@ -42,6 +42,17 @@ SITE_RULES = [
     (r'^Connect the Architect at (\w\d) in a level 75\+ temple\.$', r'Веди дорогу к Архитектору на \1 (храм 75+)'),
     (r'^Defeat the Architect at (\w\d)\.\s*Open the console and choose Royal Access\.$', r'Убей Архитектора на \1 и возьми в наградах Royal Access'),
     (r'^Don’t open the temple yet\..*$', 'Не запускай храм: сначала подключи дверь Атзири на E1'),
+]
+# Змейка, схема и запертые двери боссов
+SITE_RULES += [
+    (r'^Build your Snake · (\d+) of (\d+)$', r'Строй змейку: готово \1 из \2'),
+    (r'^(?:Snake|Layout) complete$', 'Змейка готова: добавляй комнаты сбоку, они берут потери на себя'),
+    (r'^(Atziri|Architect) · Door locked$', lambda m: WHO[m[1]] + ': дверь заперта'),
+    (r'^The Architect’s door is locked · (\w\d)$', r'Дверь Архитектора на \1 заперта: пройди больше комнат перед ним'),
+    (r'^Connect (a room|more rooms) to open the Architect’s door\..*$', lambda m: f'Дверь Архитектора откроется, если подключить {ROOMS[m[1]]}. В этом забеге он заперт'),
+    (r'^Connect (a room|more rooms) before you open the temple\..*$', lambda m: f'Не запускай храм: сначала подключи {ROOMS[m[1]]}, иначе Royal Access будет заперт и может пропасть'),
+    (r'^E1 connected\. Place (a room|more rooms) before you connect Royal Access at (\w\d)\..*$', lambda m: f'E1 подключена. Поставь {ROOMS[m[1]]}, потом подключай Royal Access на {m[2]}'),
+    (r'^Don’t connect Royal Access at (\w\d) until you can reach E1 and have (a room|more rooms)\.(.*)$', lambda m: f'Не подключай Royal Access на {m[1]}, пока нет дороги к E1 и нужно ещё подключить {ROOMS[m[2]]}{REACH.get(m[3].strip(), "")}'),
 ]
 # Остальные подсказки решателя. Куски бывают и без пробела между ними, поэтому \s*
 SITE_RULES += [
@@ -81,6 +92,7 @@ def loot(rooms):
     return rooms.replace('Infusers + boss', 'инфузеры и босс').replace('Infuser ·', 'инфузер ·')
 
 
+ROOMS = {'a room': 'ещё комнату', 'more rooms': 'ещё комнаты'}
 WHO = {'Atziri': 'Атзири', 'Architect': 'Архитектор'}
 REACH = {'Reach Atziri this turn.': '. Этим ходом дойдёшь'}
 SLOTS = (('Check tile', 'не распознано'), ('Hidden by tooltip', 'закрыто подсказкой'), ('Empty', 'пусто'),
@@ -117,6 +129,7 @@ OWN = {
     'Обязательных наград нет, выбери по желанию.': 'No must-have rewards, pick what you like.',
     # настройки
     'Обновления ставит Microsoft Store.': 'Microsoft Store installs the updates.',
+    'Взяты все 36 очков Атласа для храма': 'All 36 Temple Atlas points earned',
     'Настройки': 'Settings', 'Общее': 'General', 'Клавиши': 'Hotkeys', 'О программе': 'About', 'Режим': 'Mode', 'Язык': 'Language',
     'Показывать на стриме и записи экрана': 'Show on streams and screen recordings',
     'Номера комнат на храме': 'Room numbers on the temple',
@@ -138,12 +151,6 @@ OWN = {
     'защищает комнату от пропажи': 'keeps a room from vanishing', 'ещё одна награда Архитектора': 'one more Architect reward',
     'меняет награду Архитектора': 'rerolls an Architect reward', 'случайный мод карты на храм': 'random Waystone modifier on the temple',
     'Любая комната пригодится, чтобы закрыть разрыв на пути.': 'Any room helps to close a gap on the way.',
-    'Очистка под змею': 'Clear for the Snake', 'Забери': 'Loot', 'Место под змею готово, дальше строим её.': 'There is room for the Snake now, building it.',
-    'Дорога стоит. Зажми Ctrl и жми Run Temple.': 'The path is placed. Hold Ctrl and press Run Temple.',
-    'Новых комнат не ставим, пока старые не освободят место. Потом сам переключится на «Строим храм».': 'No new rooms until the old ones make space. Then it switches to Build temple by itself.',
-    'Награды не ставь: они займут место змеи. Закрывай консоль.': 'Do not place rewards: they take the space of the Snake. Close the console.',
-    'Комнаты змее больше не мешают, остались хранилища. Новые комнаты не ставь.': 'Rooms no longer block the Snake, only vaults do. Do not place new rooms.',
-    'Зажми Ctrl и жми Run Temple: лишние карты сгорят. После забега закрой храм.': 'Hold Ctrl and press Run Temple: spare cards burn. Close the temple after the run.',
     'Сворачивание и закрытие': 'Minimizing and closing', 'Крестик сворачивает всё в трей': 'Close button (X) hides everything to the tray',
     'Выключаться после закрытия игры': 'Quit after the game is closed',
     'Выключить сразу: правой кнопкой по сундуку у часов, потом «Выход».': 'To quit now: right-click the chest icon near the clock, then Quit.',
@@ -179,29 +186,21 @@ OWN = {
     'Программа уже запущена: её значок у часов. Если значка нет, порт занят (port в config.json).': 'Already running: see the icon near the clock. If there is no icon, the port is taken (port in config.json).',
     'Не найден Chrome или Edge: в нём идёт расчёт.': 'Chrome or Edge was not found: the solver runs in it.',
 }
-ARCHITECT = {'он на пути змейки': 'he is on the Snake route', 'цепочка упёрлась в него слишком рано': 'the chain ran into him too early'}
 OWN['Отдай'] = 'Sacrifice'
 OWN['Карту Sacrifice Room не применяй: выгодной комнаты нет.'] = "Don't use the Sacrifice Room card: no room is worth giving up."
 OWN['Карту Sacrifice Room не применяй: нет подключённого Sacrificial Chamber ниже III.'] = "Don't use the Sacrifice Room card: no connected Sacrificial Chamber below tier III."
 OWN_RULES = [
+    (r'^Архитектор на (\w\d) мешает змейке: убей его, и он переедет\. Шанс на место лучше: (.*)$', r'The Architect at \1 blocks the Snake: kill him and he will move. Chance of a better spot: \2'),
     (r'^Карта Sacrifice Room: отдай (.+) на (\w\d), (.+) на (\w\d) станет (I+)\.(?: Если игра не даёт, то (.+) на (\w\d)\.)?$',
      lambda m: f'Sacrifice Room card: give up {m[1]} at {m[2]}, {m[3]} at {m[4]} becomes {m[5]}.' + (f' If the game refuses, {m[6]} at {m[7]}.' if m[6] else '')),
-    (r'^Архитектор на (\w\d) стоит плохо: (.+?)\. (.*)$', lambda m: f'Architect at {m[1]} is badly placed: ' + ARCHITECT.get(m[2], re.sub(r'^\D+', 'he cuts off space for rooms: ', m[2])) + '. ' + tr(m[3])),
-    (r'^Убей его, он переедет\. Шанс на место лучше: (.*)$', r'Kill him and he will move. Chance of a better spot: \1'),
-    (r'^Доведи дорогу и убей, он переедет\. Шанс на место лучше: (.*)$', r'Reach and kill him, he will move. Chance of a better spot: \1'),
-    (r'^Пока не убивай: потеря комнат дороже\.$', "Don't kill him yet: losing rooms costs more."),
-    (r'^Но переезд вряд ли поможет: шанс (.*)$', r'Moving him is unlikely to help: \1 chance'),
     (r'^Убей Архитектора и возьми в консоли карту Royal Access\. Наведи на неё курсор и нажми (.*): покажу, куда поставить\.$', r'Kill the Architect and take the Royal Access card in the console. Hover it and press \1: I will show where to place it.'),
     (r'^Убил Архитектора\? Обязательно возьми карту Royal Access\. Наведи на неё курсор и нажми (.*): покажу, куда поставить\.$', r'Architect dead? You must take the Royal Access card. Hover it and press \1: I will show where to place it.'),
     (r'^Возьми в консоли карту Royal Access, это ключ к Атзири\. Наведи на неё курсор и нажми (.*): покажу, куда поставить\.$', r'Take the Royal Access card in the console, it is the key to Atziri. Hover it and press \1: I will show where to place it.'),
     (r'^После этого хода в сумке (\d+) из (\d+)$', r'\1 of \2 in the bag after this turn'),
     (r'^После этого хода в сумке (\d+) из (\d+): новые не влезут$', r'\1 of \2 in the bag after this turn: no room for new ones'),
     (r'^хватит (\d+)$', r'\1 is enough'),
-    (r'^Лучше всего: (.*)$', r'Best: \1'), (r'^Уже хватает: (.*)$', r'Enough already: \1'),    (r'^Мешают змее, должны исчезнуть: (\d+)\..*$', r'Rooms blocking the Snake: \1. Do not place new rooms.'),
-    (r'^Забери в этом забеге: (.*)$', r'Loot this run: \1'),
-    (r'^Веди дорогу ближе к хранилищам: (.*)$', r'Bring the path closer to: \1'),
-    (r'^Дороги из этих карт сюда нет, оставь на потом: (.*)$', r'These cards cannot reach, leave for later: \1'),
-    (r'^Убей Архитектора на (.*): пропадёт больше комнат\.$', r'Kill the Architect at \1: more rooms will go.'),    (r'^Подсказка закрыла (\d+) плиток\. Убери курсор с храма\.$', r'A tooltip covered \1 tiles. Move the cursor off the temple.'),
+    (r'^Лучше всего: (.*)$', r'Best: \1'), (r'^Уже хватает: (.*)$', r'Enough already: \1'),
+    (r'^Подсказка закрыла (\d+) плиток\. Убери курсор с храма\.$', r'A tooltip covered \1 tiles. Move the cursor off the temple.'),
     (r'^Подсказка закрыла (\d+) плиток\..*$', r'A tooltip covered \1 tiles. Move the cursor off the temple and scan again.'),
     (r'^Подсказка закрывает клетки: (\d+)\..*$', r'The tooltip covers \1 tiles. Hover a card above or below to check them too.'),
     (r'^Ошибка: (.*)$', r'Error: \1'),
