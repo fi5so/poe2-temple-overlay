@@ -110,6 +110,8 @@
     return marks.sort((a, b) => (a.n || 99) - (b.n || 99))
   }
 
+  const placing = (marks) => marks.some((m) => !m.up) // в плане есть что поставить
+
   function advice() {
     const rows = []
     const add = (el, warn) => {
@@ -255,17 +257,18 @@
     return { text: 'Архитектор на ' + coord(boss) + ' мешает змейке: убей его, и он переедет. Шанс на место лучше: ' + chance + '%.', warn: true, icon: '' }
   }
 
-  // Карта Sacrifice Room: убирает комнату и поднимает уровень Sacrificial Chamber. Сайт решает её до остальной руки, а руку
-  // раскладывает уже на изменённый храм. Выбор сделан его планировщиком при чтении снимка (FIXES в temple.py).
+  // Карта Sacrifice Room: убирает комнату и поднимает уровень Sacrificial Chamber. Её применяют последней, когда комнаты
+  // из руки уже стоят: жертву сайт ищет на достроенном храме. Выбор сделан его планировщиком при чтении снимка (FIXES в temple.py).
   function sacrifice() {
     const { engine, rooms } = solver
-    const { board, altar, best, ask } = window.sacrificed || {}
+    const { board, altar, best, ask, later } = window.sacrificed || {}
     const say = (text, clear = []) => ({ row: { text, warn: true, icon: 'assets/' + art?.artwork.sacrificial + '.webp' }, clear })
+    if (later) return say('Карту Sacrifice Room оставь напоследок: сначала разложи комнаты.')
     if (!board) return say('Карту Sacrifice Room не применяй: нет подключённого Sacrificial Chamber ниже III.')
     if (best === undefined) return say('Карту Sacrifice Room не применяй: выгодной комнаты нет.')
     if (ask) return say('Возьми карту Sacrifice Room: игра выделит, что можно отдать, и я скажу, что выбрать.')
     const at = (i) => rooms[board[i].id].name + ' на ' + engine.coord(i)
-    return say('Сначала карта Sacrifice Room: отдай ' + at(best) + ', ' + at(altar) + ' станет ' + 'I'.repeat(board[altar].t + 1) + '.', [{ i: best }])
+    return say('Карта Sacrifice Room: отдай ' + at(best) + ', ' + at(altar) + ' станет ' + 'I'.repeat(board[altar].t + 1) + '.', [{ i: best }])
   }
 
   // Что останется в сумке после этого хода: отсюда список медальонов знает, чего уже хватает.
@@ -366,9 +369,10 @@
     if (alone) Object.assign(body, { view: 'plan', primary: '', alt: '' })
     if (scan?.altar && body.view === 'plan' && !rewards && !open && solver && (alone || reviewing()) && !body.loading) {
       const { row, clear } = sacrifice()
-      body.rows = [row, ...body.rows]
+      const later = !!window.sacrificed?.later
+      body.rows = later ? [...body.rows, row] : [row, ...body.rows]
       body.clear = clear
-      if (window.sacrificed) body.altar = window.sacrificed.seen // оверлей ждёт зелёных рамок
+      if (window.sacrificed && !(later && placing(body.marks))) body.altar = window.sacrificed.seen // оверлей ждёт зелёных рамок
       if (window.sacrificed?.ask) Object.assign(body, { rows: [row], marks: [], medals: [], route: [] }) // от жертвы зависит весь ход
     }
     body.bag = pouch(body)
@@ -565,6 +569,21 @@
     }
     const ready = await until(() => $('.controls .actions') || $('.controls .primary[data-act="edit"]'), 40000)
     if (!ready) return say('Расчёт затянулся. Попробуй снять ещё раз.', 'warn')
+    // ставить больше нечего: теперь очередь карты Sacrifice Room, считаем тот же снимок с ней
+    const turn = scan?.altar && !rewards && window.sacrificed?.later
+    if (turn && !placing(boardMarks(false)) && primary()?.dataset.act !== 'reroll') {
+      const old = giving
+      window.last = turn
+      giving = true
+      kept = scan
+      try {
+        const error = await read(await (await fetch('/__shot?' + Date.now())).blob())
+        if (error) return say(error, 'error')
+        return await proceed()
+      } finally {
+        giving = old
+      }
+    }
     say(covered ? 'Подсказка закрыла ' + covered + ' плиток. Убери курсор с храма и сними ещё раз.' : '', covered ? 'warn' : 'info')
   }
 
@@ -638,7 +657,10 @@
   async function give(tiles) {
     if (busy) return setTimeout(give, 100, tiles)
     if (!scan?.altar || rewards) return
-    if (tiles) window.given = { tiles, key: null }
+    if (tiles) {
+      window.given = { tiles, key: null }
+      window.last = window.sacrificed?.later || window.last // карту уже взяли: дальше не откладываем
+    } else window.last = null
     busy = giving = true
     kept = scan
     try {

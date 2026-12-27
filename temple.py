@@ -169,7 +169,8 @@ FIXES = [# Лаборатория III запирает двери. Выйти м
           b"function pathMask({ w, h, g }"),
          # Каждый снимок считаем как первую вставку на чистом сайте. Иначе он помнит прошлые снимки: где дорога стоит вместо
          # комнаты, сколько пропало за забеги, и советует другое. Из памяти берём только плитки, закрытые подсказкой игры.
-         # Карту Sacrifice Room сайт решает первой, но просит отметить комнаты, которые даёт отдать игра.
+         # Карту Sacrifice Room откладываем, пока в руке есть что ставить: сайт решает руку без неё, а жертву уже на достроенном
+         # храме. Когда ставить нечего, bridge.js присылает этот же ход в last. Для жертвы сайт просит отметить комнаты, которые даёт отдать игра.
          # Игра обводит их зелёным, когда карта выбрана: клетки приходят в given. Пока их нет, жертву не называем.
          (b"import { chamber, newEncounter } from './encounters.mjs'", b"import { canMark, chamber, newEncounter, planEncounter } from './encounters.mjs'"),
          (b"export function applyCapture(state, capture) {\n",
@@ -184,6 +185,11 @@ FIXES = [# Лаборатория III запирает двери. Выйти м
           b"  const next = readCapture(clean, capture)\n"
           b"  globalThis.sacrificed = null\n"
           b"  if (next === clean) return state\n"
+          b"  const turn = JSON.stringify([next.board, next.hand])\n"
+          b"  if (next.hand.length && capture.hand?.some((c) => c?.id === 'sacrificial') && globalThis.last !== turn) {\n"
+          b"    globalThis.sacrificed = { later: turn, seen: [] }\n"
+          b"    return { ...next, encounter: null }\n"
+          b"  }\n"
           b"  if (next.encounter?.kind !== 'altar') return next\n"
           b"  const key = JSON.stringify(next.board)\n"
           b"  if (globalThis.given && (globalThis.given.key ??= key) !== key) globalThis.given = null\n"
