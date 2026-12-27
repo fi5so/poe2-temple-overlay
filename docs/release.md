@@ -8,6 +8,12 @@ In-game overlay for the Vaal temple in Path of Exile 2: shows right on the tiles
 - Reads the temple by itself when the console opens. F7 reads it again by hand.
 - English and Russian, your own hotkeys (Shift+F7).
 
+**New in 1.6.9**
+
+- Fixed: the Sacrifice Room card could get different advice than on the Temple Solver site. Like the site, the overlay now picks the room to give up first and plans the rest of the hand after that.
+- If a new room goes on the tile you give up, the overlay shows only the red cross there until the card is used.
+- The Sacrifice Room hint also shows when it is the only card left in your hand.
+
 **New in 1.6.8**
 
 - The advice now matches the Temple Solver site. The overlay used to add its own moves on top of the site's plan and remember old scans, so the two could disagree. Now the site's solver runs unchanged and every scan is read from scratch.
