@@ -151,17 +151,10 @@ def send(command):
 
 
 # ---------- сайт через локальный адрес ----------
-# Сайт путает медальон Uromoti со светлой комнатой (Treasure Vault) с медальоном улучшения. Если картинка больше похожа
-# на комнату, чем на медальон, это Uromoti. Когда автор поменяет этот код, замена просто не сработает.
-FIXES = [# Synthflesh Lab игра не даёт ставить к казарме, которая соединена с Commander. Сайт знает этот запрет только для Spymaster.
-         (b"    id === 'spymaster' &&\n    adj[i].some((j) => b[j]?.id === 'garrison' && (has(",
-          b"    (id === 'spymaster' || id === 'synth') &&\n    adj[i].some((j) => b[j]?.id === 'garrison' && (has("),
-         # Лаборатория III запирает двери. Выйти можно, только взяв предмет или вставив кор, и то и другое будит стража: комнату теряем.
+# Правки касаются только чтения снимка и текста. Сам расчёт хода не меняем: совет должен совпадать с сайтом.
+FIXES = [# Лаборатория III запирает двери. Выйти можно, только взяв предмет или вставив кор, и то и другое будит стража: комнату теряем.
          ("'Don’t use the ' + name,".encode(),
           "name === 'Soul Core Infuser' ? 'Don’t enter the Alchemy Lab III, the doors lock:' : 'Don’t use the ' + name,".encode()),
-         (b"    const medal = ids.get(name)\n    if (medal === 'add' ||",
-          b"    const medal = ids.get(name)\n    const [room, alike] = roomIcon(x, y, dx)\n"
-          b"    if (alike > score && alike > 0.58 && medallionRooms.includes(room)) return 'add:' + room\n    if (medal === 'add' ||"),
          # Карту Sacrifice Room в руке сайт не ждёт и путает с другими. Узнаём по красному ромбу внутри:
          # доля красного у неё 0.33, у остальных карт до 0.07 (проверено на 930 местах снимков).
          (b"          const [id, score] = roomIcon(x, y, size / 2.2)\n          if (score > 0.6) return offered",
@@ -174,40 +167,21 @@ FIXES = [# Synthflesh Lab игра не даёт ставить к казарм�
           b"      if (d < 0.5 || d > 0.8 || u < 0 || v < 0 || u >= w || v >= h) continue\n      const k = 4 * (v * w + u)\n"
           b"      red += pixels[k] - pixels[k + 1]\n      all += pixels[k] + pixels[k + 1] + pixels[k + 2]\n    }\n  return red / all > 0.2\n}\n\n"
           b"function pathMask({ w, h, g }"),
-         # За один расчёт сайт часто ставит одну комнату и останавливается, хотя после неё есть ещё ходы.
-         # Считаем остаток руки заново, пока ходы находятся, и показываем сразу весь список.
-         (b"export function calculatePlan(state) {\n",
-          b"function solveAll(board, hand, inventory, farm, rules) {\n"
-          b"  const plan = solve(board, hand, inventory, farm, rules)\n"
-          b"  if (plan.reroll || !plan.moves.length || !plan.skipped.length) return plan\n"
-          b"  const used = new Set()\n"
-          b"  let after = board\n"
-          b"  for (const { index, i } of plan.moves) {\n"
-          b"    after = place(after, i, plan.cards[index], rules.cap)\n"
-          b"    if (plan.cards[index].source) used.add(plan.cards[index].source - 1)\n"
+         # Каждый снимок считаем как первую вставку на чистом сайте. Иначе он помнит прошлые снимки: где дорога стоит вместо
+         # комнаты, сколько пропало за забеги, и советует другое. Из памяти берём только плитки, закрытые подсказкой игры.
+         (b"export function applyCapture(state, capture) {\n",
+          b"export function applyCapture(state, capture) {\n"
+          b"  const known = state.run ? runLayout(state).board : state.board\n"
+          b"  const clean = {\n"
+          b"    ...state,\n"
+          b"    board: known.map((c, i) => (c && (i === 76 || !Object.hasOwn(capture.board ?? {}, i)) ? tile(c.id, c.t, c.mask) : null)),\n"
+          b"    farm: { ...state.farm, history: [] },\n"
+          b"    encounter: null,\n    run: null,\n    pending: null,\n    turnStart: null,\n"
           b"  }\n"
-          b"  after = after.map((c, i) => (c && !board[i] ? tile(c.id, c.t, c.mask) : c))\n"
-          b"  const items = inventory.flatMap((item, n) => (used.has(n) ? [] : [n]))\n"
-          b"  const rest = solveAll(after, plan.skipped.map((i) => hand[i]), items.map((n) => inventory[n]), farm, rules)\n"
-          b"  if (!rest.moves.length && !rest.reroll) return plan\n"
-          b"  const card = (k) => {\n"
-          b"    const { source } = rest.cards[k]\n"
-          b"    return source ? plan.cards.findIndex((c) => c.source === items[source - 1] + 1) : plan.skipped[k]\n"
-          b"  }\n"
-          b"  return {\n"
-          b"    ...plan,\n"
-          b"    board: rest.board,\n"
-          b"    moves: [...plan.moves, ...rest.moves.map((m) => ({ ...m, index: card(m.index) }))],\n"
-          b"    skipped: rest.skipped.map((k) => plan.skipped[k]),\n"
-          b"    reroll: rest.reroll,\n"
-          b"    spend: [\n"
-          b"      ...plan.spend.filter((s) => used.has(s.n)),\n"
-          b"      ...rest.spend.map((s) => ({ ...s, n: items[s.n] })),\n"
-          b"    ],\n"
-          b"  }\n"
-          b"}\n"
-          b"\nexport function calculatePlan(state) {\n"),
-         (b"    : solve(board, hand, inventory, farm, rules)\n}", b"    : solveAll(board, hand, inventory, farm, rules)\n}")]
+          b"  const next = readCapture(clean, capture)\n"
+          b"  return next === clean ? state : next\n"
+          b"}\n\n"
+          b"function readCapture(state, capture) {\n")]
 
 
 # Чего нельзя делать в забеге: не открывать, не трогать, не убивать. Такие строки и клетки красные.
@@ -229,6 +203,17 @@ def named(rows):
     return cells
 
 
+def download(path):
+    with urllib.request.urlopen(CFG['site'] + path, timeout=15) as r:
+        return r.read()
+
+
+def patch(body):
+    for old, new in FIXES:
+        body = body.replace(old, new)
+    return body
+
+
 def fetch(path):
     """Файл сайта: свежий из сети, при обрыве связи берётся сохранённая копия. В версии для магазина всегда свой."""
     if path in memory:
@@ -237,8 +222,7 @@ def fetch(path):
     try:
         if STORE:
             raise OSError
-        with urllib.request.urlopen(CFG['site'] + path, timeout=15) as r:
-            body = r.read()
+        body = download(path)
         saved.write_bytes(body)
     except urllib.error.HTTPError:
         raise
@@ -246,10 +230,21 @@ def fetch(path):
         if not saved.exists():
             raise
         body = saved.read_bytes()
-    for old, new in FIXES:
-        body = body.replace(old, new)
-    memory[path] = body
+    memory[path] = body = patch(body)
     return body
+
+
+def follow_site():
+    """Сайт обновили, пока программа открыта: берём новый код целиком, иначе она считает по-старому, а сайт уже по-новому."""
+    while True:
+        time.sleep(600)
+        try:
+            fresh = {p: patch(download(p)) for p in list(memory) if p in ('', 'index.html') or p.endswith(('.mjs', '.js', '.css'))}
+        except (OSError, ValueError):
+            continue
+        if any(memory[p] != body for p, body in fresh.items()):
+            memory.update(fresh)
+            send('reload')
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -1815,6 +1810,8 @@ def main():
     threading.Thread(target=tray, daemon=True).start()
     threading.Thread(target=eyes, daemon=True).start()
     threading.Thread(target=count_crystals, daemon=True).start()
+    if not STORE:
+        threading.Thread(target=follow_site, daemon=True).start()
     if updated:
         threading.Thread(target=clear_old, daemon=True).start()
     if CFG['updates'] and not STORE:  # сразу после обновления второй раз не ставим, иначе ошибка в выпуске закружит программу

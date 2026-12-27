@@ -698,6 +698,8 @@
     }).observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'open', 'hidden', 'disabled'] })
     const events = new EventSource('/__events')
     events.onopen = () => { sent = ''; report() }
-    events.onmessage = ({ data }) => (data === 'scan' ? runScan() : press(data))
+    // сайт обновился: перезагружаемся, когда не заняты снимком и правкой
+    const reload = () => (busy || modal().open || rewards ? setTimeout(reload, 1000) : location.reload())
+    events.onmessage = ({ data }) => (data === 'scan' ? runScan() : data === 'reload' ? reload() : press(data))
   })
 })()
