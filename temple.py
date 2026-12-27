@@ -169,6 +169,8 @@ FIXES = [# Лаборатория III запирает двери. Выйти м
           b"function pathMask({ w, h, g }"),
          # Каждый снимок считаем как первую вставку на чистом сайте. Иначе он помнит прошлые снимки: где дорога стоит вместо
          # комнаты, сколько пропало за забеги, и советует другое. Из памяти берём только плитки, закрытые подсказкой игры.
+         # Карту Sacrifice Room сайт решает первой, но просит отметить комнаты, которые даёт отдать игра. Отмечаем все подходящие.
+         (b"import { chamber, newEncounter } from './encounters.mjs'", b"import { canMark, chamber, newEncounter, planEncounter } from './encounters.mjs'"),
          (b"export function applyCapture(state, capture) {\n",
           b"export function applyCapture(state, capture) {\n"
           b"  const known = state.run ? runLayout(state).board : state.board\n"
@@ -179,7 +181,16 @@ FIXES = [# Лаборатория III запирает двери. Выйти м
           b"    encounter: null,\n    run: null,\n    pending: null,\n    turnStart: null,\n"
           b"  }\n"
           b"  const next = readCapture(clean, capture)\n"
-          b"  return next === clean ? state : next\n"
+          b"  globalThis.sacrificed = null\n"
+          b"  if (next === clean) return state\n"
+          b"  if (next.encounter?.kind !== 'altar') return next\n"
+          b"  const tiles = next.board.flatMap((_, i) => (canMark(next.board, 'altar', i) ? [i] : []))\n"
+          b"  const give = (tiles) => planEncounter({ ...next, encounter: { ...next.encounter, tiles } })\n"
+          b"  const plan = give(tiles)\n"
+          b"  const best = plan.moves[0]?.i\n"
+          b"  const spare = best === undefined ? best : give(tiles.filter((i) => i !== best)).moves[0]?.i\n"
+          b"  globalThis.sacrificed = { board: next.board, altar: chamber(next.board), best, spare }\n"
+          b"  return { ...next, board: plan.board, encounter: null }\n"
           b"}\n\n"
           b"function readCapture(state, capture) {\n")]
 
@@ -1025,6 +1036,8 @@ class Overlay:
             return
         if p.get('primary') and hand and not changed:
             return self.auto_scan()  # карты перекрутили
+        if hand and any(c['i'] not in under and ImageStat.Stat(now[c['i'] + 2]).stddev[0] < 5 for c in p.get('clear') or []):
+            return self.auto_scan(self.again)  # комнату отдали карте Sacrifice Room
         wanted = {m['i'] for m in p.get('marks', []) if not m.get('up')} if p.get('view') != 'goal' else set(self.placed)
         extra = changed - wanted
         if len(extra) > 3:

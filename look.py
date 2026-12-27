@@ -128,6 +128,8 @@ def draw_board(plan, width, icons, shot):
     g = plan.get('geometry')
     marks, route = plan.get('marks', []), plan.get('route', [])
     medals, clear = plan.get('medals', []), plan.get('clear') or []
+    given = {c['i'] for c in clear}  # новая комната на месте отданной: сначала крест, она появится после пересъёмки
+    marks = [m for m in marks if m['i'] not in given]
     rooms, named = plan.get('rooms') or [], plan.get('named') or {}
     if not g or not (marks or route or medals or clear or rooms):
         return None

@@ -43,18 +43,9 @@
         // список медальонов виден целиком: один-два медальона это не «обрезанный список»
         if (data.inventory) data.inventory.partial = false
         else data.inventory = { items: [], positions: [], partial: false }
-        // Sacrifice Room не ставится на пустую клетку, планировщику хода она не нужна: вынимаем и советуем про неё отдельно
-        let altar = kept ? kept.altar : false
-        const drop = data.hand?.items.findIndex((c) => c?.id === 'sacrificial') ?? -1
-        if (drop >= 0) {
-          altar = true
-          data.hand.items.splice(drop, 1)
-          data.hand.positions.splice(drop, 1)
-          if (!data.hand.items.length) data.hand = null
-        }
         scan = {
           raw: data,
-          altar,
+          altar: !!data.hand?.items.some((c) => c?.id === 'sacrificial'), // карта Sacrifice Room
           // карты запоминаем как прочитаны, без правок: по ним узнаём повторный снимок того же хода
           hand: kept ? kept.hand : (data.hand?.items || []).map((c) => (c ? c.id + ':' + (c.mask ?? '') : '?')),
           hidden: data.hidden?.length || 0,
@@ -264,31 +255,16 @@
     return { text: 'Архитектор на ' + coord(boss) + ' мешает змейке: убей его, и он переедет. Шанс на место лучше: ' + chance + '%.', warn: true, icon: '' }
   }
 
-  // Карта Sacrifice Room: убирает комнату и поднимает уровень Sacrificial Chamber. Какую отдать, решает планировщик сайта.
-  let given = {}
-  function sacrifice(marks, medals) {
-    const state = saved()
-    const key = JSON.stringify([state.board, state.rush, state.smithies, marks.map((m) => [m.i, m.name]), medals])
-    if (given.key !== key) given = { key, plan: offer(state, solver, marks, medals) }
-    return given.plan
-  }
-  function offer(state, { engine, encounters, rooms }, marks, medals) {
-    const rules = engine.atlasRules(state)
-    const placed = marks.filter((m) => m.n && ids[m.name])
-    let board = state.board
-    for (const m of placed) board = engine.place(board, m.i, engine.tile(ids[m.name], engine.minimum(ids[m.name]), m.mask || 15), rules.cap)
+  // Карта Sacrifice Room: убирает комнату и поднимает уровень Sacrificial Chamber. Сайт решает её до остальной руки, а руку
+  // раскладывает уже на изменённый храм. Выбор сделан его планировщиком при чтении снимка (FIXES в temple.py).
+  function sacrifice() {
+    const { engine, rooms } = solver
+    const { board, altar, best, spare } = window.sacrificed || {}
     const say = (text, clear = []) => ({ row: { text, warn: true, icon: 'assets/' + art?.artwork.sacrificial + '.webp' }, clear })
-    const altar = encounters.chamber(board)
-    if (altar < 0) return say('Карту Sacrifice Room не применяй: нет подключённого Sacrificial Chamber ниже III.')
-    const busy = [...placed, ...medals].map((m) => m.i) // только что поставленное и защищённое не отдаём
-    let tiles = board.flatMap((_, i) => (!busy.includes(i) && encounters.canMark(board, 'altar', i) ? [i] : []))
-    const pick = () => encounters.encounterPlan(board, { kind: 'altar', tiles }, state.atlasReady, state.rush, rules, state.farm).moves[0]?.i
-    const best = pick()
+    if (!board) return say('Карту Sacrifice Room не применяй: нет подключённого Sacrificial Chamber ниже III.')
     if (best === undefined) return say('Карту Sacrifice Room не применяй: выгодной комнаты нет.')
-    tiles = tiles.filter((i) => i !== best)
-    const spare = pick()
     const at = (i) => rooms[board[i].id].name + ' на ' + engine.coord(i)
-    return say('Карта Sacrifice Room: отдай ' + at(best) + ', ' + at(altar) + ' станет ' + 'I'.repeat(board[altar].t + 1) + '.' +
+    return say('Сначала карта Sacrifice Room: отдай ' + at(best) + ', ' + at(altar) + ' станет ' + 'I'.repeat(board[altar].t + 1) + '.' +
       (spare === undefined ? '' : ' Если игра не даёт, то ' + at(spare) + '.'), [{ i: best }])
   }
 
@@ -358,8 +334,11 @@
       const row = tenant(body.rows)
       if (row) body.rows = [...body.rows.filter((r) => r.text !== 'Move the Architect'), row]
     }
-    if (scan?.altar && body.view === 'plan' && !rewards && !open && solver && reviewing() && !body.loading) {
-      const { row, clear } = sacrifice(body.marks, body.medals)
+    // в руке только эта карта: решать больше нечего, сайт расчёт не открывает
+    const alone = scan?.altar && !reviewing() && !guided && saved().phase === 'plan' && !saved().hand.length
+    if (alone) Object.assign(body, { view: 'plan', primary: '', alt: '' })
+    if (scan?.altar && body.view === 'plan' && !rewards && !open && solver && (alone || reviewing()) && !body.loading) {
+      const { row, clear } = sacrifice()
       body.rows = [row, ...body.rows]
       body.clear = clear
     }
@@ -548,6 +527,7 @@
       if (solve && !solve.disabled) solve.click()
       await sleep(60)
     }
+    if (!reviewing() && scan?.altar && !saved().hand.length) return say('')
     if (!reviewing()) {
       stuck = true
       return say('Снимок принят, но для расчёта нужен ещё шаг: нажми кнопку ниже.', 'warn')
@@ -633,6 +613,7 @@
     if (!b || b.disabled) return report() // сейчас не сменить: программа повторит после снимка
     b.click()
     await sleep(60)
+    if (MODES.includes(act) && scan?.altar && !rewards) return runScan() // жертву для Sacrifice Room в другом режиме сайт выбирает заново
     const solve = $('.controls [data-act="solve"]') // карты уже есть: считаем сразу
     if (MODES.includes(act) && solve && !solve.disabled && $('#hand .chip')) solve.click()
     if (rewards) planRewards()
@@ -648,6 +629,7 @@
     document.body.append(b)
     b.click()
     b.remove()
+    if (scan?.altar && !rewards) return runScan()
     setTimeout(report, 80)
   }
 
