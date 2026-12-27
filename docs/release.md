@@ -8,6 +8,10 @@ In-game overlay for the Vaal temple in Path of Exile 2: shows right on the tiles
 - Reads the temple by itself when the console opens. F7 reads it again by hand.
 - English and Russian, your own hotkeys (Shift+F7).
 
+**New in 1.6.10**
+
+- Bag full, 6 of 6? The medallions window (F8) now shows which three medallions to discard first when you find a better one, with a reason for each. Temple Solver's own pick comes first.
+
 **New in 1.6.9**
 
 - Fixed: the Sacrifice Room card could get different advice than on the Temple Solver site. Like the site, the overlay now picks the room to give up first and plans the rest of the hand after that.
