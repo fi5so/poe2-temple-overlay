@@ -1204,20 +1204,28 @@ class Overlay:
         if not rect:
             return self.pouch.hide()
         scale, mode, bag = self.scale(rect), CFG['mode'] or self.plan.get('mode'), self.plan.get('bag')
+        spare = self.plan.get('spare') or []
         width = int(360 * scale)
         at = CFG['bag'] or [rect[2] - rect[0] - width - int(24 * scale), int((rect[3] - rect[1]) * .3)]
         x, y = rect[0] + min(at[0], rect[2] - rect[0] - width), rect[1] + min(at[1], rect[3] - rect[1] - int(60 * scale))
-        key = json.dumps([mode, bag, self.pouch.hover, lang.language, scale, x, y, bool(clients)])
+        key = json.dumps([mode, bag, spare, self.pouch.hover, lang.language, scale, x, y, bool(clients)])
         if key != self.pouch.key or not self.pouch.shown:
             self.pouch.key = key
-            self.pouch.show(self.pouch_sheet(scale, mode, bag or [], bag is not None), x, y)
+            self.pouch.show(self.pouch_sheet(scale, mode, bag or [], bag is not None, spare), x, y)
 
-    def pouch_sheet(self, scale, mode, bag, known):
+    def pouch_sheet(self, scale, mode, bag, known, spare=()):
         s = look.Sheet(scale, self.icons, self.pouch.hover, 360)
         s.head(tr('Медальоны'), None, 'close:medals')
         full = len(bag) >= medallions.SLOTS
         if bag:
             s.text(tr(f'После этого хода в сумке {len(bag)} из {medallions.SLOTS}' + (': новые не влезут' if full else '')), look.WARN if full else look.DIM, 13)
+        rest = bag
+        if full:
+            out, rest = medallions.discard(mode, bag, medallions.NAMES, spare)
+            s.text(tr('Нашёл медальон нужнее? Выбрасывай по порядку'), look.GOLD, 16, True)
+            for n, (kind, name, why) in enumerate(out, 1):
+                s.text(f'{n}. {name}', look.BAN, 14, True, icon=self.icons.get(f'assets/Medallion{medallions.ART[kind]}.webp', s.px(30)), under=tr(why))
+            s.line()
         for kind, name, about, have, limit in medallions.advice(mode, bag):
             enough = limit and have >= limit
             word, color = ('не бери', look.DIM) if not limit else ('хватит', look.WARN) if enough else ('бери', look.GREEN)
@@ -1234,10 +1242,10 @@ class Overlay:
                     if done:
                         s.text(tr('Уже хватает: ' + ', '.join(done)), look.WARN, 13)
         s.line()
-        s.text(tr('Что делать с остатком'), look.GOLD, 16, True)
+        s.text(tr('Остальные' if full else 'Что делать с остатком'), look.GOLD, 16, True)
         if not bag:
             s.text(tr('После этого хода медальонов не останется.' if known else 'Открой консоль храма: посмотрю, что лежит в сумке.'), look.DIM, 13)
-        for kind, name, count, drop, why in medallions.leftovers(mode, bag, medallions.NAMES):
+        for kind, name, count, drop, why in medallions.leftovers(mode, rest, medallions.NAMES):
             s.text(f"{tr('Удали' if drop else 'Придержи')}: {name}" + (f' ×{count}' if count > 1 else ''), look.BAN if drop else look.GREEN, 14, True, under=tr(why), ban=drop)
         return self.pouch.sheet(s)
 

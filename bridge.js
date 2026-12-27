@@ -25,7 +25,7 @@
   const ids = {} // название комнаты на сайте -> id
   import('/rooms.mjs').then(({ rooms }) => { for (const id in rooms) ids[rooms[id].name] = id })
   let solver = null
-  Promise.all(['engine', 'encounters', 'rooms'].map((m) => import(`/${m}.mjs`))).then(([engine, encounters, rooms]) => { solver = { engine, encounters, ...rooms } })
+  Promise.all(['engine', 'state', 'rooms'].map((m) => import(`/${m}.mjs`))).then(([engine, state, rooms]) => { solver = { engine, state, ...rooms } })
   let art = null
   import('/icons.mjs').then((m) => { art = m })
 
@@ -289,6 +289,32 @@
     return (bag = left)
   }
 
+  // Сумка полная: что выбросить ради нового медальона, по порядку. Выбирает сайт, мы лишь спрашиваем его несколько раз подряд.
+  let spared = {}
+  let spare = []
+  function spares(left, marks) {
+    if (left.length < 6 || !solver) return []
+    const state = saved()
+    const key = JSON.stringify([left, state.board, state.rush, state.smithies, state.atlasReady, marks.map((m) => [m.i, m.name])])
+    if (spared.key === key) return spared.list
+    const { engine } = solver
+    let { board } = state
+    for (const m of marks) if (m.n && ids[m.name] && !board[m.i]) board = engine.place(board, m.i, engine.tile(ids[m.name], engine.minimum(ids[m.name]), m.mask || 15), engine.atlasRules(state).cap)
+    const items = [...left]
+    const list = []
+    const add = (item, why) => { items.splice(items.lastIndexOf(item), 1); list.push({ item, why }) }
+    const shown = $('.controls [data-act^="spare:"]') // первый совет сайта уже на странице
+    const first = shown && state.inventory[Number(shown.dataset.act.split(':')[1])]
+    if (first && items.includes(first)) add(first, text($('small', shown)).replace(/^6\/6 · /, ''))
+    while (list.length < 3) {
+      const next = solver.state.spareMedallion({ ...state, board, inventory: [...items, ...Array(6 - items.length).fill('-')] })
+      if (!next) break
+      add(next.item, next.reason)
+    }
+    spared = { key, list }
+    return list
+  }
+
   let sent = ''
   function report(extra = {}) {
     const app = $('#app')
@@ -343,6 +369,8 @@
       body.clear = clear
     }
     body.bag = pouch(body)
+    if (body.view === 'plan' && !rewards && !body.loading) spare = spares(body.bag || [], body.marks)
+    body.spare = spare
     const key = JSON.stringify(body)
     if (key === sent && !Object.keys(extra).length) return
     sent = key

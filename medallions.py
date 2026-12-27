@@ -50,12 +50,44 @@ def leftovers(mode, bag, names):
             drop.append((kind, name, have - limit, True, f'хватит {limit}'))
         why = HOLD.get(kind) or ('закроет разрыв на пути к боссу' if mode == 'rush' else 'главная комната для этого режима' if room in wanted else 'запасная, чтобы починить разрыв')
         keep.append((kind, name, min(have, limit), False, why))
-    if len(bag) >= SLOTS and not drop:  # всё полезное, но новому медальону нет места: отдаём самое слабое
-        spare = [k for k in keep if k[4].startswith('запасная')] or [k for k in keep if k[0] == 'add' and k[2] > 1]
-        if spare:
-            kind, name, have, _, why = spare[-1]
-            keep.remove(spare[-1])
-            drop.append((kind, name, 1, True, 'сумка полная, этот нужен меньше всех'))
-            if have > 1:
-                keep.append((kind, name, have - 1, False, why))
     return drop + keep
+
+
+def discard(mode, bag, names, site=(), most=3):
+    """Сумка полная, а нужен новый медальон: что выбросить, по порядку [(вид, имя, почему)] и что тогда останется.
+    Сначала выбор сайта (site), дальше самое слабое из оставшегося."""
+    left, out = list(bag), []
+    limits = {kind: (name, limit) for kind, name, _, _, limit in advice(mode, bag)}
+    wanted = WANTED.get(mode, SNAKE)
+
+    def take(item, why):
+        left.remove(item)
+        kind, _, room = item.partition(':')
+        name = limits.get(kind, (kind, 0))[0]
+        out.append((kind, f'{name} · {names.get(room, room)}' if room else name, why))
+
+    def weak(item):
+        """Чем меньше, тем раньше выбросить."""
+        kind, _, room = item.partition(':')
+        have, limit = left.count(item), SAME if room else limits.get(kind, (kind, 0))[1]
+        if not limit:
+            return 0, 'сейчас не пригодится, только занимает место'
+        if have > limit:
+            return 1, f'хватит {limit}'
+        if room and have > 1:
+            return 2, 'такая комната уже есть'
+        if room and mode != 'rush' and room not in wanted:
+            return 3, 'запасная комната, нужна меньше остальных'
+        if kind == 'extra':
+            return 4, 'пригодится только на одного Архитектора'
+        if room and mode != 'rush':
+            return 6, 'всё остальное ещё полезнее'
+        return {'lock': 5, 'upgrade': 5 if mode == 'rush' else 8, 'reroll': 7}.get(kind, 9), 'всё остальное ещё полезнее'
+
+    for s in site:
+        if s['item'] in left and len(out) < most:
+            take(s['item'], s['why'])
+    while left and len(out) < most:
+        item = min(reversed(left), key=lambda i: weak(i)[0])
+        take(item, weak(item)[1])
+    return out, left

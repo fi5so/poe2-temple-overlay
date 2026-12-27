@@ -80,7 +80,7 @@ You can change the hotkeys in the settings. They work only while the game is in 
 
 ## Leftover medallions
 
-The bottom of the medallions window (F8) lists what stays in your bag after this turn. Red means discard: it is no use in this mode or a spare copy. Green means keep, with the reason next to it. If the bag is full and everything in it is useful, the overlay names the spare room you need least. Medallions picked up during a run appear after you close the temple and it is read again.
+The bottom of the medallions window (F8) lists what stays in your bag after this turn. Red means discard: it is no use in this mode or a spare copy. Green means keep, with the reason next to it. If the bag is full, 6 of 6, the top of the window shows "Discard in this order": the three medallions to give up first when you find a better one. Temple Solver's own pick comes first. Medallions picked up during a run appear after you close the temple and it is read again.
 
 ## Architect rewards
 
