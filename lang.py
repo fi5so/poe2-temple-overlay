@@ -195,12 +195,13 @@ OWN = {
     'Не найден Chrome или Edge: в нём идёт расчёт.': 'Chrome or Edge was not found: the solver runs in it.',
 }
 OWN['Отдай'] = 'Sacrifice'
+OWN['Возьми карту Sacrifice Room: игра выделит, что можно отдать, и я скажу, что выбрать.'] = 'Pick up the Sacrifice Room card: the game highlights what you can give up, and I will tell you which one.'
 OWN['Карту Sacrifice Room не применяй: выгодной комнаты нет.'] = "Don't use the Sacrifice Room card: no room is worth giving up."
 OWN['Карту Sacrifice Room не применяй: нет подключённого Sacrificial Chamber ниже III.'] = "Don't use the Sacrifice Room card: no connected Sacrificial Chamber below tier III."
 OWN_RULES = [
     (r'^Архитектор на (\w\d) мешает змейке: убей его, и он переедет\. Шанс на место лучше: (.*)$', r'The Architect at \1 blocks the Snake: kill him and he will move. Chance of a better spot: \2'),
-    (r'^Сначала карта Sacrifice Room: отдай (.+) на (\w\d), (.+) на (\w\d) станет (I+)\.(?: Если игра не даёт, то (.+) на (\w\d)\.)?$',
-     lambda m: f'First, the Sacrifice Room card: give up {m[1]} at {m[2]}, {m[3]} at {m[4]} becomes {m[5]}.' + (f' If the game refuses, {m[6]} at {m[7]}.' if m[6] else '')),
+    (r'^Сначала карта Sacrifice Room: отдай (.+) на (\w\d), (.+) на (\w\d) станет (I+)\.$',
+     lambda m: f'First, the Sacrifice Room card: give up {m[1]} at {m[2]}, {m[3]} at {m[4]} becomes {m[5]}.'),
     (r'^Убей Архитектора и возьми в консоли карту Royal Access\. Наведи на неё курсор и нажми (.*): покажу, куда поставить\.$', r'Kill the Architect and take the Royal Access card in the console. Hover it and press \1: I will show where to place it.'),
     (r'^Убил Архитектора\? Обязательно возьми карту Royal Access\. Наведи на неё курсор и нажми (.*): покажу, куда поставить\.$', r'Architect dead? You must take the Royal Access card. Hover it and press \1: I will show where to place it.'),
     (r'^Возьми в консоли карту Royal Access, это ключ к Атзири\. Наведи на неё курсор и нажми (.*): покажу, куда поставить\.$', r'Take the Royal Access card in the console, it is the key to Atziri. Hover it and press \1: I will show where to place it.'),

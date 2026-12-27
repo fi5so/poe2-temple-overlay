@@ -169,7 +169,8 @@ FIXES = [# Лаборатория III запирает двери. Выйти м
           b"function pathMask({ w, h, g }"),
          # Каждый снимок считаем как первую вставку на чистом сайте. Иначе он помнит прошлые снимки: где дорога стоит вместо
          # комнаты, сколько пропало за забеги, и советует другое. Из памяти берём только плитки, закрытые подсказкой игры.
-         # Карту Sacrifice Room сайт решает первой, но просит отметить комнаты, которые даёт отдать игра. Отмечаем все подходящие.
+         # Карту Sacrifice Room сайт решает первой, но просит отметить комнаты, которые даёт отдать игра.
+         # Игра обводит их зелёным, когда карта выбрана: клетки приходят в given. Пока их нет, жертву не называем.
          (b"import { chamber, newEncounter } from './encounters.mjs'", b"import { canMark, chamber, newEncounter, planEncounter } from './encounters.mjs'"),
          (b"export function applyCapture(state, capture) {\n",
           b"export function applyCapture(state, capture) {\n"
@@ -184,13 +185,15 @@ FIXES = [# Лаборатория III запирает двери. Выйти м
           b"  globalThis.sacrificed = null\n"
           b"  if (next === clean) return state\n"
           b"  if (next.encounter?.kind !== 'altar') return next\n"
-          b"  const tiles = next.board.flatMap((_, i) => (canMark(next.board, 'altar', i) ? [i] : []))\n"
-          b"  const give = (tiles) => planEncounter({ ...next, encounter: { ...next.encounter, tiles } })\n"
-          b"  const plan = give(tiles)\n"
+          b"  const key = JSON.stringify(next.board)\n"
+          b"  if (globalThis.given && (globalThis.given.key ??= key) !== key) globalThis.given = null\n"
+          b"  const seen = globalThis.given?.tiles\n"
+          b"  const tiles = next.board.flatMap((_, i) => (canMark(next.board, 'altar', i) && (!seen || seen.includes(i)) ? [i] : []))\n"
+          b"  const plan = planEncounter({ ...next, encounter: { ...next.encounter, tiles } })\n"
           b"  const best = plan.moves[0]?.i\n"
-          b"  const spare = best === undefined ? best : give(tiles.filter((i) => i !== best)).moves[0]?.i\n"
-          b"  globalThis.sacrificed = { board: next.board, altar: chamber(next.board), best, spare }\n"
-          b"  return { ...next, board: plan.board, encounter: null }\n"
+          b"  const ask = !seen && best !== undefined\n"
+          b"  globalThis.sacrificed = { board: next.board, altar: chamber(next.board), best, ask, seen: seen ?? [] }\n"
+          b"  return { ...next, board: ask ? next.board : plan.board, encounter: null }\n"
           b"}\n\n"
           b"function readCapture(state, capture) {\n")]
 
@@ -634,6 +637,7 @@ class Overlay:
         self.key_due = self.key_told = False    # в этом забеге надо забрать Royal Access, ключ к Атзири
         self.all_set = False        # карт в руке не осталось
         self.odd, self.asked = 0, 0
+        self.offered = 0            # когда передавали клетки для карты Sacrifice Room
         self.lit, self.hover_y = set(), None    # подсвеченные клетки наград и где был курсор на прошлом снимке
         self.placed = []            # клетки плана, где комната уже стоит
         self.again = False          # всё поставили и перечитали остаток руки
@@ -864,6 +868,8 @@ class Overlay:
                 if (data.get('message') or '').startswith('Карт больше нет'):  # всё уже поставлено, старые метки не нужны
                     self.all_set, self.placed = True, [m['i'] for m in data.get('marks', []) if not m.get('up')]
                 self.on_screen = bool(self.references) and data.get('level') != 'error'
+        if data.get('altar') is not None and not auto() and data.get('geometry') and shot['image']:
+            self.offer(shot['image'])  # сами за экраном не следим: рамки ищем на снимке
         if data.get('atlas', CFG['atlas']) != CFG['atlas'] and not (data.get('edit') or data.get('pick') or data.get('dialog')):
             send(f"atlas:{int(CFG['atlas'])}")
         now = data.get('mode')
@@ -981,6 +987,7 @@ class Overlay:
         now = [part(image, ('left', 290, 440, 470, 1170), (32, 64)), part(image, ('center', 1235, 1365, 1345, 1400), (44, 14))]
         g = p.get('geometry')
         left, top, *_ = game_rect(in_front() or game())
+        w_all = image.size[0]
         k, x, y = image.size[1] / 1440, cursor[0] - left, cursor[1] - top
         bright = lit(image, g) if g and self.on_screen else set()
         if bright and p.get('rewards'):  # навели на карту награды: подсветка мерцает, поэтому спокойного кадра не ждём
@@ -990,6 +997,8 @@ class Overlay:
                 self.hover_y = y
                 self.auto_scan()
             return
+        if g and p.get('altar') is not None and self.on_screen and x < w_all - 330 * k and self.offer(image):
+            return  # выбрана карта Sacrifice Room: игра обвела комнаты, которые можно отдать
         now += cells(image, g) if g else [part(image, ('center', 560, 80, 2010, 1230), (64, 64))]
         calm = self.before and len(self.before) == len(now) and all(apart(a, b) < 1 for a, b in zip(now, self.before))
         self.before = now
@@ -1049,6 +1058,16 @@ class Overlay:
         self.placed = sorted(changed & wanted)
         if self.ready():
             self.auto_scan(True)  # всё стоит: вдруг для остатка руки нашлись ещё ходы
+
+    def offer(self, image):
+        """Видны ли комнаты, которые игра даёт отдать карте Sacrifice Room. Новые передаём сайту: жертву выбирает он."""
+        p, known = self.plan, set(self.plan['altar'])
+        new = {m['i'] for m in p.get('marks', []) if not m.get('up')}
+        seen = framed(image, p['geometry'], (set(p.get('rooms') or []) - new) | known)
+        if seen - known and time.time() - self.offered > 1:
+            self.offered = time.time()
+            send('give:' + ','.join(map(str, sorted(seen | known))))
+        return bool(seen)
 
     def auto_scan(self, again=False, quiet=False):
         self.tries += 1
@@ -1592,6 +1611,32 @@ def lit(image, g):
         tile = image.crop((int(x - rx), int(y - ry), int(x + rx), int(y + ry))).resize((24, 24), Image.BOX)
         r, gr, b = ImageStat.Stat(tile, DIAMOND).mean
         if gr - b > 6 and gr - r > 1:
+            out.add(i)
+    return out
+
+
+def framed(image, g, cells):
+    """Занятые клетки в зелёной рамке. У своей рамки комнаты красного больше, чем зелёного, у рамки игры наоборот.
+    Рамка должна быть на всех четырёх сторонах: у соседей зелёная только общая."""
+    w, h = image.size
+    px, dx, dy, out = image.load(), g['dx'] * w, g['dy'] * w, set()
+
+    def green(x, y):
+        if not (0 <= x < w and 0 <= y < h):
+            return False
+        r, gr, b = px[x, y][:3]
+        return gr - r > 3 and gr - b > 10
+
+    for i in cells:
+        cx, cy = g['x'] * w + (i % 9 - i // 9) * dx, g['y'] * w + (i % 9 + i // 9) * dy
+        for sx, sy in ((1, -1), (1, 1), (-1, 1), (-1, -1)):
+            hits = 0
+            for t in range(2, 19):
+                a, b = sx * t / 20 * dx, sy * (1 - t / 20) * dy
+                hits += any(green(round(cx + a * k / 100), round(cy + b * k / 100)) for k in range(84, 102))
+            if hits < 7:
+                break
+        else:
             out.add(i)
     return out
 

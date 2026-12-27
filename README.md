@@ -19,7 +19,7 @@ An in-game overlay for the Vaal temple in Path of Exile 2. Open the temple conso
 - marks in red what not to open, use or fight, and in green what to loot this run;
 - places the Architect's rewards;
 - tells you when the Architect stands in a bad spot and whether to kill him so that he moves;
-- tells you which room to give up for a Sacrifice Room card;
+- tells you which room to give up for a Sacrifice Room card: pick the card up, the game highlights the allowed tiles, and the overlay marks the best one;
 - heads for Atziri or builds Smithies if you pick that mode;
 - helps you clear the temple to build a Snake: one long chain of rooms;
 - tells you during a run which medallions to pick up and which to skip;

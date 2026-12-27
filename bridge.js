@@ -259,13 +259,13 @@
   // раскладывает уже на изменённый храм. Выбор сделан его планировщиком при чтении снимка (FIXES в temple.py).
   function sacrifice() {
     const { engine, rooms } = solver
-    const { board, altar, best, spare } = window.sacrificed || {}
+    const { board, altar, best, ask } = window.sacrificed || {}
     const say = (text, clear = []) => ({ row: { text, warn: true, icon: 'assets/' + art?.artwork.sacrificial + '.webp' }, clear })
     if (!board) return say('Карту Sacrifice Room не применяй: нет подключённого Sacrificial Chamber ниже III.')
     if (best === undefined) return say('Карту Sacrifice Room не применяй: выгодной комнаты нет.')
+    if (ask) return say('Возьми карту Sacrifice Room: игра выделит, что можно отдать, и я скажу, что выбрать.')
     const at = (i) => rooms[board[i].id].name + ' на ' + engine.coord(i)
-    return say('Сначала карта Sacrifice Room: отдай ' + at(best) + ', ' + at(altar) + ' станет ' + 'I'.repeat(board[altar].t + 1) + '.' +
-      (spare === undefined ? '' : ' Если игра не даёт, то ' + at(spare) + '.'), [{ i: best }])
+    return say('Сначала карта Sacrifice Room: отдай ' + at(best) + ', ' + at(altar) + ' станет ' + 'I'.repeat(board[altar].t + 1) + '.', [{ i: best }])
   }
 
   // Что останется в сумке после этого хода: отсюда список медальонов знает, чего уже хватает.
@@ -316,9 +316,10 @@
   }
 
   let sent = ''
+  let giving = false // пересчёт того же снимка: промежуточное не показываем
   function report(extra = {}) {
     const app = $('#app')
-    if (!app || !$('.controls h2')) return
+    if (!app || !$('.controls h2') || (giving && !extra.done)) return
     const open = modal()?.open
     const view = reviewing() ? $('.switch [data-act^="view:"].active')?.dataset.act.slice(5) || 'plan' : ''
     const future = view === 'goal'
@@ -367,6 +368,8 @@
       const { row, clear } = sacrifice()
       body.rows = [row, ...body.rows]
       body.clear = clear
+      if (window.sacrificed) body.altar = window.sacrificed.seen // оверлей ждёт зелёных рамок
+      if (window.sacrificed?.ask) Object.assign(body, { rows: [row], marks: [], medals: [], route: [] }) // от жертвы зависит весь ход
     }
     body.bag = pouch(body)
     if (body.view === 'plan' && !rewards && !body.loading) spare = spares(body.bag || [], body.marks)
@@ -631,6 +634,32 @@
     }
   }
 
+  // Игра выделила комнаты для карты Sacrifice Room, или сменился режим: считаем тот же снимок заново.
+  async function give(tiles) {
+    if (busy) return setTimeout(give, 100, tiles)
+    if (!scan?.altar || rewards) return
+    if (tiles) window.given = { tiles, key: null }
+    busy = giving = true
+    kept = scan
+    try {
+      const blob = await (await fetch('/__shot?' + Date.now())).blob()
+      if (modal().open) modal().close()
+      await settle()
+      const error = await read(blob)
+      if (error) say(error, 'error')
+      else await proceed()
+    } catch (e) {
+      say('Ошибка: ' + e.message, 'error')
+    } finally {
+      busy = giving = false
+      report()
+      if (queued) {
+        queued = false
+        setTimeout(runScan, 0)
+      }
+    }
+  }
+
   // ---------- кнопки панели ----------
   const MODES = ['farm', 'smithies', 'rush']
   const ALLOWED = [...MODES, 'undo', 'view:plan', 'view:goal']
@@ -641,7 +670,7 @@
     if (!b || b.disabled) return report() // сейчас не сменить: программа повторит после снимка
     b.click()
     await sleep(60)
-    if (MODES.includes(act) && scan?.altar && !rewards) return runScan() // жертву для Sacrifice Room в другом режиме сайт выбирает заново
+    if (MODES.includes(act) && scan?.altar && !rewards) return give() // жертву для Sacrifice Room в другом режиме сайт выбирает заново
     const solve = $('.controls [data-act="solve"]') // карты уже есть: считаем сразу
     if (MODES.includes(act) && solve && !solve.disabled && $('#hand .chip')) solve.click()
     if (rewards) planRewards()
@@ -657,7 +686,7 @@
     document.body.append(b)
     b.click()
     b.remove()
-    if (scan?.altar && !rewards) return runScan()
+    if (scan?.altar && !rewards) return give()
     setTimeout(report, 80)
   }
 
@@ -710,6 +739,6 @@
     events.onopen = () => { sent = ''; report() }
     // сайт обновился: перезагружаемся, когда не заняты снимком и правкой
     const reload = () => (busy || modal().open || rewards ? setTimeout(reload, 1000) : location.reload())
-    events.onmessage = ({ data }) => (data === 'scan' ? runScan() : data === 'reload' ? reload() : press(data))
+    events.onmessage = ({ data }) => (data === 'scan' ? runScan() : data === 'reload' ? reload() : data.startsWith('give:') ? give(data.slice(5).split(',').map(Number)) : press(data))
   })
 })()
