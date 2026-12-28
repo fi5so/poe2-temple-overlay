@@ -23,7 +23,7 @@ import look
 import medallions
 from lang import tr
 
-VERSION = '1.6.12'
+VERSION = '1.6.13'
 NAME = 'Temple Builder Overlay'
 
 CODE = Path(__file__).resolve().parent  # файлы программы; в exe это временная папка

@@ -8,6 +8,10 @@ In-game overlay for the Vaal temple in Path of Exile 2: shows right on the tiles
 - Reads the temple by itself when the console opens. F7 reads it again by hand.
 - English and Russian, your own hotkeys (Shift+F7).
 
+**New in 1.6.13**
+
+- Room counter at the top of the plan: how many rooms are already in place, such as 20 / 49, and how many this turn adds. If you build your own chain instead of the site’s layout, it counts connected rooms toward your room target. The Atziri run has no counter.
+
 **New in 1.6.12**
 
 - The Sacrifice Room card now goes last: the overlay places the rooms from your hand first, then helps you pick the tile to give up on the finished temple.
