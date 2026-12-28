@@ -119,6 +119,7 @@ OWN = {
     # сообщения
     'Окно игры не найдено или свёрнуто.': 'The game window is missing or minimised.',
     'Снимок чёрный. Включи в игре оконный режим без рамки.': 'The capture is black. Switch the game to borderless windowed mode.',
+    'Змейка собрана': 'Snake built', 'Кузницы собраны': 'Smithies built', 'Комнат подключено': 'Rooms connected',
     'Запускаюсь, пара секунд…': 'Starting, a couple of seconds…',
     'Сайт не ответил. Попробуй ещё раз.': 'The solver did not answer. Try again.',
     'Храм не найден. Открой консоль храма так, чтобы был виден Атзири или вход.': 'No temple found. Open the temple console with Atziri or the entrance in view.',

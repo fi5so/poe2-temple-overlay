@@ -342,6 +342,17 @@ class Sheet:
             self.d.text((self.w - self.pad - k(8), mid), right, font=font(k(14), True), fill=DIM, anchor='rm')
         self.y += h + k(3)
 
+    def progress(self, label, done, after, total):
+        """Полоска: сколько уже стоит, светлее то, что добавит этот ход."""
+        k, x0, x1 = self.px, self.pad + self.px(4), self.w - self.pad - self.px(4)
+        self.d.text((x0, self.y + k(9)), label, font=font(k(14)), fill=TEXT, anchor='lm')
+        self.d.text((x1, self.y + k(9)), f'{done} / {total}' + (f'  +{after - done}' if after > done else ''), font=font(k(15), True), fill=GOLD, anchor='rm')
+        top, h = self.y + k(21), k(7)
+        for part, color in ((1, '#3a2f1a'), (after / total, '#7d6a35'), (done / total, GOLD)):
+            if part > 0:
+                self.d.rounded_rectangle([x0, top, x0 + max(h, (x1 - x0) * min(1, part)), top + h], h // 2, fill=color)
+        self.y += k(36)
+
     def buttons(self, items, h=34):
         """items: (подпись, команда, стиль, значок); стиль: '', 'on', 'main'."""
         k = self.px

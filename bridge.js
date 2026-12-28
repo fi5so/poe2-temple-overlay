@@ -25,7 +25,7 @@
   const ids = {} // название комнаты на сайте -> id
   import('/rooms.mjs').then(({ rooms }) => { for (const id in rooms) ids[rooms[id].name] = id })
   let solver = null
-  Promise.all(['engine', 'state', 'rooms'].map((m) => import(`/${m}.mjs`))).then(([engine, state, rooms]) => { solver = { engine, state, ...rooms } })
+  Promise.all(['engine', 'state', 'rooms', 'layouts', 'target'].map((m) => import(`/${m}.mjs`))).then(([engine, state, rooms, layouts, target]) => { solver = { engine, state, layouts, target, ...rooms } })
   let art = null
   import('/icons.mjs').then((m) => { art = m })
 
@@ -292,17 +292,48 @@
     return (bag = left)
   }
 
+  // храм после того, как встанут все карты из плана
+  function built(state, marks) {
+    const { engine } = solver
+    let { board } = state
+    for (const m of marks) if (m.n && ids[m.name] && !board[m.i]) board = engine.place(board, m.i, engine.tile(ids[m.name], engine.minimum(ids[m.name]), m.mask || 15), engine.atlasRules(state).cap)
+    return board
+  }
+
+  // Сколько комнат уже стоит так, как в готовом храме. Схему и счёт берём у сайта. Своей цепочке схема не нужна:
+  // там сайт считает подключённые комнаты до цели.
+  let grown = { key: '', value: null }
+  function progress(marks) {
+    const state = { ...saved(), hand: [] }
+    if (state.rush || !state.board) return null
+    const key = JSON.stringify([state.board, state.inventory, state.smithies, state.layout, state.snake, state.atlasReady, marks.map((m) => [m.i, m.name])])
+    if (grown.key === key) return grown.value
+    const { engine, layouts, target, restricted } = solver
+    const chain = engine.chainFor(state.board, state)
+    const cells = target.layoutOf(state) || (chain && !chain.adaptive ? layouts.layoutCells(chain.plan) : null)
+    const wanted = new Set(cells ? target.roomsIn(cells) : [])
+    const right = (board) => {
+      const active = engine.reachable(board)
+      const fits = cells ? (c, i) => wanted.has(i) && target.isMatch(cells[i], c) : (c) => c && !['path', 'architect', 'sacrificial', ...restricted].includes(c.id)
+      return board.flatMap((c, i) => (active.has(i) && fits(c, i) ? [i] : []))
+    }
+    const now = right(state.board)
+    const total = cells ? target.layoutStatus(state.board, cells).total : state.farm.target
+    const value = { kind: cells ? (state.smithies || chain?.plan.forges ? 'smithies' : 'snake') : 'rooms', done: now.length, total, gain: right(built(state, marks)).filter((i) => !now.includes(i)) }
+    grown = { key, value }
+    return value
+  }
+
   // Сумка полная: что выбросить ради нового медальона, по порядку. Выбирает сайт, мы лишь спрашиваем его несколько раз подряд.
   let spared = {}
   let spare = []
+  let grew = null
   function spares(left, marks) {
     if (left.length < 6 || !solver) return []
     const state = saved()
     const key = JSON.stringify([left, state.board, state.rush, state.smithies, state.atlasReady, marks.map((m) => [m.i, m.name])])
     if (spared.key === key) return spared.list
-    const { engine } = solver
-    let { board } = state
-    for (const m of marks) if (m.n && ids[m.name] && !board[m.i]) board = engine.place(board, m.i, engine.tile(ids[m.name], engine.minimum(ids[m.name]), m.mask || 15), engine.atlasRules(state).cap)
+    const board = built(state, marks)
     const items = [...left]
     const list = []
     const add = (item, why) => { items.splice(items.lastIndexOf(item), 1); list.push({ item, why }) }
@@ -378,6 +409,9 @@
     body.bag = pouch(body)
     if (body.view === 'plan' && !rewards && !body.loading) spare = spares(body.bag || [], body.marks)
     body.spare = spare
+    if (body.view === 'plan' && !rewards && !guided && !body.loading && solver) grew = progress(body.marks)
+    body.progress = showing && !rewards ? grew : null
+    if (body.progress) body.rows = body.rows.filter((r) => !r.text.startsWith('Build your Snake ·')) // это уже в счётчике
     const key = JSON.stringify(body)
     if (key === sent && !Object.keys(extra).length) return
     sent = key

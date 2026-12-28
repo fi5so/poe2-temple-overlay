@@ -1350,6 +1350,10 @@ class Overlay:
             (self.edit_sheet if p.get('edit') else self.pick_sheet)(s, icon)
             return self.panel.sheet(s)
         marks = p.get('marks', [])
+        grown = p.get('progress')
+        if grown and grown['total'] and not p.get('loading'):
+            done = grown['done'] + len(set(grown['gain']) & set(self.placed))
+            s.progress(tr({'snake': 'Змейка собрана', 'smithies': 'Кузницы собраны', 'rooms': 'Комнат подключено'}[grown['kind']]), done, grown['done'] + len(grown['gain']), grown['total'])
         for m in marks[:8]:
             label = m.get('name') or tr('Улучшить комнату')
             if m.get('hint'):

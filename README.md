@@ -24,6 +24,7 @@ An in-game overlay for the Vaal temple in Path of Exile 2. Open the temple conso
 - helps you clear the temple to build a Snake: one long chain of rooms;
 - tells you during a run which medallions to pick up and which to skip;
 - tells you what to do with the medallions left after the turn: which to discard, which to keep and what for;
+- shows how many rooms are already in place and how many this turn adds;
 - can show how many of the 60 crystals you have.
 
 ## Quick start
