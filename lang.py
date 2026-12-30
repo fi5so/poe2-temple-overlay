@@ -11,7 +11,8 @@ SITE = {
     'Rewards': 'Награды Архитектора', 'Keep building on your chain': 'Продолжай цепочку',
     'Eight mods active': 'на храме уже восемь модов', 'Save space for the boss route': 'место нужнее для дороги к боссу',
     'Waystone mods off': 'моды карт на храм выключены', 'Spare copy': 'лишняя копия', 'Keep space for Smithies': 'место нужнее для кузниц',
-    'No help reaching the boss': 'до босса дойти не поможет', 'Save a slot for room cards': 'место нужнее для комнат',
+    'No help reaching the boss': 'до босса дойти не поможет', 'Doesn’t close a gap': 'разрыв на пути не закроет', 'No use for your Smithies': 'кузницам не пригодится', 'Not needed in your layout': 'в схеме не нужен', 'No good spot for it': 'некуда ставить', 'Makes room for a better one': 'место нужнее для лучшего',
+    'Eight modifiers active': 'на храме уже восемь модов', 'No help in Rush': 'в забеге к Атзири не поможет', 'No reward to reroll': 'нечего перекручивать', 'No Architect fight planned': 'боя с Архитектором не будет', 'Save a slot for room cards': 'место нужнее для комнат',
     'One per Architect': 'на Архитектора хватит одного', 'Duplicate room': 'такая комната уже есть', 'Keep two rerolls': 'хватит двух',
     'Make room for a reroll': 'место нужнее для Puhuarte', 'Keep one for the boss route': 'на дорогу к боссу хватит одного',
     'Use Uromoti first': 'сначала Uromoti', 'Enter replacement cards': 'Новые карты', 'Current layout': 'Храм сейчас',
@@ -90,6 +91,26 @@ SITE_RULES += [
     (r'^Estazunti · Architect\s*Use before opening the temple\s*(\w\d)$', r'Нажми Estazunti на Архитектора \1 до запуска храма'),
     (r'^Hayoxi · (.+?)\s*Reroll before opening the temple\s*(\w\d)$', r'Нажми Hayoxi на \1 \2 до запуска храма'),
     (r'^Remove (.+?)\s*6/6 · .*$', r'Медальонов 6 из 6: выкинь \1'),
+    (r'^Build your Snake · (\d+) rooms?$', r'Строй змейку: в ней уже комнат \1'),
+    (r'^Clear every room.*$', 'Зачищай все комнаты: храм уже большой, это окупится добычей и медальонами'),
+    (r'^Nothing worth running.*$', 'Зачищать нечего: зайди, выйди и закрой храм, новые карты придут всё равно'),
+    (r'^Worth running: (.+)$', lambda m: 'Зачищать стоит, по порядку: ' + loot(m[1])),
+    (r'^Run these to reach (the Architect|Atziri): (.+)$', lambda m: f'Чтобы дверь {"Атзири" if m[1] == "Atziri" else "Архитектора"} открылась, пройди: {loot(m[2])}'),
+    (r'^Loot behind Royal Access: (.+)$', lambda m: 'За Royal Access, забери после ритуала и до боя с Атзири: ' + loot(m[1])),
+    (r'^Run the temple.*$', 'Всё на месте, запускай храм'),
+    (r'^Discard (.+)$', lambda m: 'Выброси ' + next((m[1][:-len(k)].strip() + ': ' + v for k, v in SITE.items() if m[1].endswith(' ' + k)), m[1])),
+    (r'^Skip both bosses.*$', 'Обоих боссов пропусти: из-за них пропадут лишние комнаты'),
+    (r'^Take (Atziri|the Architect) too$', lambda m: f'Убей заодно и {"Атзири" if m[1] == "Atziri" else "Архитектора"}: второй босс лишних комнат не стоит'),
+    (r'^Leave the Architect alive$', 'Архитектора не убивай'),
+    (r'^Move the Architect (?:to|off) (\w\d)$', 'Архитектор мешает: убей его, чтобы он переехал'),
+    (r'^Defeat the Architect at (\w\d)\. Select a card on his console.*$', r'Убей Архитектора на \1. В его консоли наведи курсор на карту награды'),
+    (r'^Pick Lineage Supports in Forest Mastery on your Atlas\.$', 'В Forest Mastery на Атласе выбери Lineage Supports: храм считается лесом'),
+    (r'^Atziri is down\. Time to switch your strategy\.$', 'Атзири убита. Пора переключаться на «Строим храм» или «Кузницы»'),
+    (r'^(\d+) Paths in the way\? Keep building\.$', r'Дорог в храме много (\1), но строй дальше: они пропадают первыми'),
+    (r'^Your card list is cut off\..*$', 'Список карт обрезан: открой консоль храма целиком и сними ещё раз.'),
+    (r'^This doesn’t fit your temple\..*$', 'Снимок не похож на твой храм: проверь, что консоль видна целиком, и сними ещё раз.'),
+    (r'^Many tiles are hard to read\..*$', 'Много клеток не разобрать. Выключи HDR и сними ещё раз.'),
+    (r'^The room icons didn’t load\..*$', 'Не загрузились значки комнат. Проверь интернет и попробуй ещё раз.'),
 ]
 
 
@@ -199,9 +220,10 @@ OWN['Отдай'] = 'Sacrifice'
 OWN['Карту Sacrifice Room оставь напоследок: сначала разложи комнаты.'] = 'Keep the Sacrifice Room card for last: place the rooms first.'
 OWN['Возьми карту Sacrifice Room: игра выделит, что можно отдать, и я скажу, что выбрать.'] = 'Pick up the Sacrifice Room card: the game highlights what you can give up, and I will tell you which one.'
 OWN['Карту Sacrifice Room не применяй: выгодной комнаты нет.'] = "Don't use the Sacrifice Room card: no room is worth giving up."
-OWN['Карту Sacrifice Room не применяй: нет подключённого Sacrificial Chamber ниже III.'] = "Don't use the Sacrifice Room card: no connected Sacrificial Chamber below tier III."
+OWN['Карту Sacrifice Room не применяй: нет подключённого Sacrificial Chamber.'] = "Don't use the Sacrifice Room card: no connected Sacrificial Chamber."
 OWN_RULES = [
     (r'^Архитектор на (\w\d) мешает змейке: убей его, и он переедет\. Шанс на место лучше: (.*)$', r'The Architect at \1 blocks the Snake: kill him and he will move. Chance of a better spot: \2'),
+    (r'^Карта Sacrifice Room: отдай ([^,]+) на (\w\d)\.$', r'Sacrifice Room card: give up \1 at \2.'),
     (r'^Карта Sacrifice Room: отдай (.+) на (\w\d), (.+) на (\w\d) станет (I+)\.$',
      lambda m: f'Sacrifice Room card: give up {m[1]} at {m[2]}, {m[3]} at {m[4]} becomes {m[5]}.'),
     (r'^Убей Архитектора и возьми в консоли карту Royal Access\. Наведи на неё курсор и нажми (.*): покажу, куда поставить\.$', r'Kill the Architect and take the Royal Access card in the console. Hover it and press \1: I will show where to place it.'),

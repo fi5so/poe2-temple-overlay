@@ -8,6 +8,12 @@ In-game overlay for the Vaal temple in Path of Exile 2: shows right on the tiles
 - Reads the temple by itself when the console opens. F7 reads it again by hand.
 - English and Russian, your own hotkeys (Shift+F7).
 
+**New in 1.6.14**
+
+- Fixed: "No temple found" on every scan. The Temple Solver site was rebuilt at the end of December and the overlay could no longer read its answer.
+- The advice follows the new Temple Solver, so plans differ from before. New hints: when to clear every room, which rooms are worth running, which medallion to discard.
+- The room counter now shows how many rooms your Snake has out of what it will hold once it reaches the Architect. In Smithies it counts connected rooms.
+
 **New in 1.6.13**
 
 - Room counter at the top of the plan: how many rooms are already in place, such as 20 / 49, and how many this turn adds. If you build your own chain instead of the site’s layout, it counts connected rooms toward your room target. The Atziri run has no counter.

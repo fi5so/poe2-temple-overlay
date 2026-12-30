@@ -23,7 +23,7 @@ import look
 import medallions
 from lang import tr
 
-VERSION = '1.6.13'
+VERSION = '1.6.14'
 NAME = 'Temple Builder Overlay'
 
 CODE = Path(__file__).resolve().parent  # файлы программы; в exe это временная папка
@@ -155,53 +155,11 @@ def send(command):
 FIXES = [# Лаборатория III запирает двери. Выйти можно, только взяв предмет или вставив кор, и то и другое будит стража: комнату теряем.
          ("'Don’t use the ' + name,".encode(),
           "name === 'Soul Core Infuser' ? 'Don’t enter the Alchemy Lab III, the doors lock:' : 'Don’t use the ' + name,".encode()),
-         # Карту Sacrifice Room в руке сайт не ждёт и путает с другими. Узнаём по красному ромбу внутри:
-         # доля красного у неё 0.33, у остальных карт до 0.07 (проверено на 930 местах снимков).
-         (b"          const [id, score] = roomIcon(x, y, size / 2.2)\n          if (score > 0.6) return offered",
-          b"          if (redCard(image, x, y, size / 2.2)) return tile('sacrificial')\n"
-          b"          const [id, score] = roomIcon(x, y, size / 2.2)\n          if (score > 0.6) return offered"),
-         (b"function pathMask({ w, h, g }",
-          b"function redCard({ w, h, pixels }, x, y, dx) {\n  let red = 0\n  let all = 1\n"
-          b"  for (let j = -Math.floor(0.7 * dx); j <= 0.7 * dx; j++)\n    for (let i = -Math.floor(0.82 * dx); i <= 0.82 * dx; i++) {\n"
-          b"      const d = Math.abs(i) / dx + Math.abs(j) / 0.84 / dx\n      const u = Math.round(x + i)\n      const v = Math.round(y + j)\n"
-          b"      if (d < 0.5 || d > 0.8 || u < 0 || v < 0 || u >= w || v >= h) continue\n      const k = 4 * (v * w + u)\n"
-          b"      red += pixels[k] - pixels[k + 1]\n      all += pixels[k] + pixels[k + 1] + pixels[k + 2]\n    }\n  return red / all > 0.2\n}\n\n"
-          b"function pathMask({ w, h, g }"),
-         # Каждый снимок считаем как первую вставку на чистом сайте. Иначе он помнит прошлые снимки: где дорога стоит вместо
-         # комнаты, сколько пропало за забеги, и советует другое. Из памяти берём только плитки, закрытые подсказкой игры.
-         # Карту Sacrifice Room откладываем, пока в руке есть что ставить: сайт решает руку без неё, а жертву уже на достроенном
-         # храме. Когда ставить нечего, bridge.js присылает этот же ход в last. Для жертвы сайт просит отметить комнаты, которые даёт отдать игра.
-         # Игра обводит их зелёным, когда карта выбрана: клетки приходят в given. Пока их нет, жертву не называем.
-         (b"import { chamber, newEncounter } from './encounters.mjs'", b"import { canMark, chamber, newEncounter, planEncounter } from './encounters.mjs'"),
-         (b"export function applyCapture(state, capture) {\n",
-          b"export function applyCapture(state, capture) {\n"
-          b"  const known = state.run ? runLayout(state).board : state.board\n"
-          b"  const clean = {\n"
-          b"    ...state,\n"
-          b"    board: known.map((c, i) => (c && (i === 76 || !Object.hasOwn(capture.board ?? {}, i)) ? tile(c.id, c.t, c.mask) : null)),\n"
-          b"    farm: { ...state.farm, history: [] },\n"
-          b"    encounter: null,\n    run: null,\n    pending: null,\n    turnStart: null,\n"
-          b"  }\n"
-          b"  const next = readCapture(clean, capture)\n"
-          b"  globalThis.sacrificed = null\n"
-          b"  if (next === clean) return state\n"
-          b"  const turn = JSON.stringify([next.board, next.hand])\n"
-          b"  if (next.hand.length && capture.hand?.some((c) => c?.id === 'sacrificial') && globalThis.last !== turn) {\n"
-          b"    globalThis.sacrificed = { later: turn, seen: [] }\n"
-          b"    return { ...next, encounter: null }\n"
-          b"  }\n"
-          b"  if (next.encounter?.kind !== 'altar') return next\n"
-          b"  const key = JSON.stringify(next.board)\n"
-          b"  if (globalThis.given && (globalThis.given.key ??= key) !== key) globalThis.given = null\n"
-          b"  const seen = globalThis.given?.tiles\n"
-          b"  const tiles = next.board.flatMap((_, i) => (canMark(next.board, 'altar', i) && (!seen || seen.includes(i)) ? [i] : []))\n"
-          b"  const plan = planEncounter({ ...next, encounter: { ...next.encounter, tiles } })\n"
-          b"  const best = plan.moves[0]?.i\n"
-          b"  const ask = !seen && best !== undefined\n"
-          b"  globalThis.sacrificed = { board: next.board, altar: chamber(next.board), best, ask, seen: seen ?? [] }\n"
-          b"  return { ...next, board: ask ? next.board : plan.board, encounter: null }\n"
-          b"}\n\n"
-          b"function readCapture(state, capture) {\n")]
+         # Каждую руку считаем как первую вставку на чистом сайте. Иначе он помнит прошлые снимки: где дорога стоит вместо
+         # комнаты, сколько пропало за забеги, и советует не то, что увидит человек, вставив туда этот же снимок.
+         # Когда карт уже нет, наоборот, нужна память: по ней сайт говорит, что осталось от хода.
+         (b"  const state = current.example ? example : current\n",
+          b"  const state = globalThis.fresh || picture.hand?.length ? { ...example, turn: current.turn, seen: [] } : current\n")]
 
 
 # Чего нельзя делать в забеге: не открывать, не трогать, не убивать. Такие строки и клетки красные.

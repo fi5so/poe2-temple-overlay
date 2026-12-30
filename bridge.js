@@ -16,16 +16,16 @@
   let geometry = null
   let scan = null
   let rewards = null // экран наград Архитектора
-  let lastHand = JSON.parse(localStorage.getItem('bridge-hand') || 'null')
   let busy = false
   let fixing = false
   let picking = false // ждём, на какую клетку нажмут для правки
-  let kept = null // правим тот же снимок: уже сделанные правки сохраняем
+  let kept = null // считаем тот же снимок: уже сделанные правки сохраняем
+  let fixed = null // что было прочитано до правки: вернём, если её отменили
   let stuck = false // сайт ждёт действия, которое снимок сам не закрыл
   const ids = {} // название комнаты на сайте -> id
   import('/rooms.mjs').then(({ rooms }) => { for (const id in rooms) ids[rooms[id].name] = id })
   let solver = null
-  Promise.all(['engine', 'state', 'rooms', 'layouts', 'target'].map((m) => import(`/${m}.mjs`))).then(([engine, state, rooms, layouts, target]) => { solver = { engine, state, layouts, target, ...rooms } })
+  Promise.all(['engine', 'rooms', 'snake'].map((m) => import(`/${m}.mjs`))).then(([engine, rooms, snake]) => { solver = { engine, snake, ...rooms } })
   let art = null
   import('/icons.mjs').then((m) => { art = m })
 
@@ -39,14 +39,13 @@
         const { x, y, dx, dy } = data.geometry
         const w = data.width
         geometry = { x: x / w, y: y / w, dx: dx / w, dy: dy / w }
-        if (kept) for (const key of ['board', 'hand', 'inventory', 'uncertain', 'conflicts', 'hidden']) data[key] = kept.raw[key]
+        if (kept) for (const key of ['board', 'hand', 'inventory', 'uncertain', 'rivals', 'hidden', 'rewards', 'lit']) data[key] = kept.raw[key]
         // список медальонов виден целиком: один-два медальона это не «обрезанный список»
         if (data.inventory) data.inventory.partial = false
         else data.inventory = { items: [], positions: [], partial: false }
         scan = {
           raw: data,
           altar: !!data.hand?.items.some((c) => c?.id === 'sacrificial'), // карта Sacrifice Room
-          // карты запоминаем как прочитаны, без правок: по ним узнаём повторный снимок того же хода
           hand: kept ? kept.hand : (data.hand?.items || []).map((c) => (c ? c.id + ':' + (c.mask ?? '') : '?')),
           hidden: data.hidden?.length || 0,
           spots: (data.hand?.positions || []).map((p) => [p.x / w, p.y / w, p.size / w]),
@@ -112,6 +111,7 @@
 
   const placing = (marks) => marks.some((m) => !m.up) // в плане есть что поставить
 
+  const LISTS = ['Loot this run', 'Behind the Architect', 'Loot behind Royal Access', 'Worth running', 'Run these to reach the Architect', 'Run these to reach Atziri']
   function advice() {
     const rows = []
     const add = (el, warn) => {
@@ -121,10 +121,11 @@
     if (reviewing()) {
       for (const el of $('.controls .actions')?.children || []) {
         const title = el.matches('.chips') ? text(el.previousElementSibling) : ''
-        if (['Loot this run', 'Behind the Architect'].includes(title)) // уже подключены ко входу: после забега обычно пропадают
-          rows.push({ text: title + ': ' + [...el.children].map(text).join(', '), warn: title === 'Loot this run', icon: src(el) })
-        if (el.matches('.move, .order, .chips')) continue
+        if (LISTS.includes(title)) rows.push({ text: title + ': ' + [...el.children].map((c) => text($(':scope > span', c) || c)).join(', '), warn: title.startsWith('Loot'), icon: src(el) })
+        // про карту Sacrifice Room говорим сами, «не подошло в игре» нажимать не из чего
+        if (el.matches('.move, .order, .chips, .sacrifice, .refusals')) continue
         if (el.matches('.preserve')) for (const d of el.querySelectorAll(':scope > div')) add(d, true)
+        else if (el.matches('.waystone')) rows.push({ text: text($('button', el)), warn: false, icon: src(el) })
         else add(el, el.matches('.warning, .skip, .danger'))
       }
     } else for (const el of document.querySelectorAll('.controls .rushNote strong')) add(el, false)
@@ -172,26 +173,49 @@
 
   // всё, на что можно нажать на снимке
   function targets() {
-    if (!picking || !scan || !$('.capture-preview', modal())) return null
-    return [...modal().querySelectorAll('[data-shot]')].flatMap((b) => {
-      const [key, n] = b.dataset.shot.split(':')
-      if (n === undefined || b.disabled || !['board', 'hand', 'inventory'].includes(key)) return []
-      const spot = place(key, Number(n))
-      return spot ? [{ act: b.dataset.shot, key, spot, title: b.title, empty: / · Empty$/.test(b.title), check: b.classList.contains('check') }] : []
+    if (!picking || !scan || !solver) return null
+    const { engine, rooms, roman } = solver
+    const { raw } = scan
+    const called = (c) => !c ? '' : typeof c === 'string' ? (c.startsWith('add:') ? 'Uromoti · ' + rooms[c.slice(4)].name : c)
+      : rooms[c.id].name + (c.id !== 'path' && rooms[c.id].max > 1 && c.t ? ' ' + ['', 'I', 'II', 'III', 'IV'][c.t] : '')
+    const one = (key, i, name, lost) => ({ act: key + ':' + i, key, spot: place(key, i), title: name, empty: / · Empty$/.test(name), check: lost })
+    const list = Array.from({ length: 81 }, (_, i) => i).filter((i) => i !== 76).map((i) => {
+      const hidden = raw.hidden?.includes(i)
+      const lost = raw.uncertain.includes(i) && !raw.board?.[i]
+      return one('board', i, engine.coord(i) + ' · ' + (hidden ? 'Hidden by tooltip' : lost ? 'Check tile' : called(raw.board?.[i]) || 'Empty'), lost)
     })
+    for (const key of ['hand', 'inventory']) (raw[key]?.items || []).forEach((c, i) => list.push(one(key, i, called(c) || 'Check slot ' + (i + 1), !c)))
+    return list.filter((t) => t.spot)
   }
 
-  function open(act) {
-    const b = $(`[data-shot="${act}"]`, modal())
-    if (!b || b.disabled) return
-    const [key, i] = act.split(':')
-    current = [key, Number(i)]
-    b.click()
+  // Сайт сам спрашивает про место, которое не распознал. Чтобы он спросил про нужное, стираем прочитанное и отдаём снимок ещё раз.
+  async function open(act) {
+    const [key, n] = act.split(':')
+    const i = Number(n)
+    const raw = { ...scan.raw, board: { ...scan.raw.board }, uncertain: scan.raw.uncertain.filter((j) => j !== i || key !== 'board') }
+    for (const k of ['hand', 'inventory']) if (raw[k]) raw[k] = { ...raw[k], items: [...raw[k].items] }
+    if (key === 'board') {
+      delete raw.board[i]
+      raw.uncertain.push(i)
+      raw.hidden = (raw.hidden || []).filter((j) => j !== i)
+    } else raw[key].items[i] = null
+    fixed ??= scan
+    kept = { ...scan, raw }
+    picking = false
+    await again()
+  }
+
+  // тот же снимок ещё раз: с правкой, с другой жертвой или в другом режиме
+  async function again() {
+    const error = await read(await (await fetch('/__shot?' + Date.now())).blob())
+    return error ? say(error, 'error') : proceed()
   }
 
   function quit() {
-    picking = fixing = false
+    picking = false
     current = null
+    if (fixed) scan = fixed
+    fixed = null
     if (modal().open) modal().close()
   }
 
@@ -199,12 +223,18 @@
     const [cmd, ...rest] = kind.split(':')
     const value = rest.join(':')
     if (cmd === 'cancel') { quit(); return say('') }
-    if (cmd === 'edit') { open(value); return report() }
-    if (cmd === 'apply') {
-      picking = false
+    if (cmd === 'edit' || cmd === 'apply') {
       busy = true
-      try { return await proceed() } finally { busy = false }
+      window.fresh = true
+      try {
+        if (cmd === 'edit') return await open(value)
+        picking = false
+        return say('')
+      } finally {
+        window.fresh = busy = false
+      }
     }
+    if (cmd === 'back') { quit(); picking = true; return report() } // выбрать другую клетку
     const before = editor()
     if (!before) return
     if (cmd === 'type' || cmd === 'source') {
@@ -212,7 +242,6 @@
       el.value = value
       el.dispatchEvent(new Event('change', { bubbles: true }))
     } else {
-      if (cmd === 'back') picking = true // выбрать другую клетку
       const b = $(`[data-shot="${kind}"]`, modal())
       if (b && !b.disabled) b.click()
     }
@@ -257,18 +286,42 @@
     return { text: 'Архитектор на ' + coord(boss) + ' мешает змейке: убей его, и он переедет. Шанс на место лучше: ' + chance + '%.', warn: true, icon: '' }
   }
 
-  // Карта Sacrifice Room: убирает комнату и поднимает уровень Sacrificial Chamber. Её применяют последней, когда комнаты
-  // из руки уже стоят: жертву сайт ищет на достроенном храме. Выбор сделан его планировщиком при чтении снимка (FIXES в temple.py).
-  function sacrifice() {
+  // Карта Sacrifice Room: убирает комнату и поднимает уровень Sacrificial Chamber. Кого отдать, решает сайт. Называем это последним:
+  // игра обводит то, что можно отдать, только когда карту взяли. Клетки приходят в given.
+  let given = null
+  const offer = () => $('.controls .actions .sacrifice[data-act="cut"]')
+  const victim = () => {
+    const at = text($('strong', offer())).match(/^([A-I])([1-9])$/)
+    return at ? 'ABCDEFGHI'.indexOf(at[1]) + (at[2] - 1) * 9 : -1
+  }
+  // что ставят до карты: комнаты под ней на странице встают на освободившееся место
+  const before = (el) => !!(offer() && el.compareDocumentPosition(offer()) & Node.DOCUMENT_POSITION_FOLLOWING)
+  function sacrifice(marks) {
     const { engine, rooms } = solver
-    const { board, altar, best, ask, later } = window.sacrificed || {}
-    const say = (text, clear = []) => ({ row: { text, warn: true, icon: 'assets/' + art?.artwork.sacrificial + '.webp' }, clear })
-    if (later) return say('Карту Sacrifice Room оставь напоследок: сначала разложи комнаты.')
-    if (!board) return say('Карту Sacrifice Room не применяй: нет подключённого Sacrificial Chamber ниже III.')
-    if (best === undefined) return say('Карту Sacrifice Room не применяй: выгодной комнаты нет.')
-    if (ask) return say('Возьми карту Sacrifice Room: игра выделит, что можно отдать, и я скажу, что выбрать.')
-    const at = (i) => rooms[board[i].id].name + ' на ' + engine.coord(i)
-    return say('Карта Sacrifice Room: отдай ' + at(best) + ', ' + at(altar) + ' станет ' + 'I'.repeat(board[altar].t + 1) + '.', [{ i: best }])
+    const { board } = saved()
+    const say = (text, clear = [], more = {}) => ({ row: { text, warn: true, icon: 'assets/' + art?.artwork.sacrificial + '.webp' }, clear, ...more })
+    const early = [...document.querySelectorAll('.controls .move')].filter((el) => !offer() || before(el))
+    if (placing(marks) && early.length) return say('Карту Sacrifice Room оставь напоследок: сначала разложи комнаты.', [], { later: true })
+    const altar = board.findIndex((c) => c?.id === 'sacrifice')
+    if (altar < 0 || !engine.reachable(board).has(altar)) return say('Карту Sacrifice Room не применяй: нет подключённого Sacrificial Chamber.')
+    if (!offer()) return say('Карту Sacrifice Room не применяй: выгодной комнаты нет.')
+    if (!given) return say('Возьми карту Sacrifice Room: игра выделит, что можно отдать, и я скажу, что выбрать.', [], { ask: true })
+    const i = victim()
+    const at = (j) => rooms[board[j].id].name + ' на ' + engine.coord(j)
+    const { t } = board[altar]
+    return say('Карта Sacrifice Room: отдай ' + at(i) + (t < 3 ? ', ' + at(altar) + ' станет ' + 'I'.repeat(t + 1) : '') + '.', [{ i }])
+  }
+  // Сайт выбрал клетку, которую игра не обвела: жмём его же «Not offered in game», и он выбирает другую.
+  async function haggle() {
+    for (let n = 0; given && offer() && n < 60; n++) {
+      const i = victim()
+      if (given.includes(i)) return
+      offer().click()
+      const b = await until(() => $(`[data-act="unoffered:${i}"]`, modal()), 2000)
+      if (!b) return
+      b.click()
+      if (!(await until(ready, 20000))) return
+    }
   }
 
   // Что останется в сумке после этого хода: отсюда список медальонов знает, чего уже хватает.
@@ -300,53 +353,37 @@
     return board
   }
 
-  // Сколько комнат уже стоит так, как в готовом храме. Схему и счёт берём у сайта. Своей цепочке схема не нужна:
-  // там сайт считает подключённые комнаты до цели.
+  // Сколько уже собрано. Готовой схемы у сайта больше нет: змейка растёт из того, что есть, до самого Архитектора.
+  // Путь до него берём у сайта. В кузницах змейки нет, там считаем комнаты: на 30 храм без змейки, по словам сайта, перестаёт расти.
   let grown = { key: '', value: null }
   function progress(marks) {
-    const state = { ...saved(), hand: [] }
+    const state = saved()
     if (state.rush || !state.board) return null
-    const key = JSON.stringify([state.board, state.inventory, state.smithies, state.layout, state.snake, state.atlasReady, marks.map((m) => [m.i, m.name])])
+    const key = JSON.stringify([state.board, state.smithies, state.snake, state.atlasReady, marks.map((m) => [m.i, m.name])])
     if (grown.key === key) return grown.value
-    const { engine, layouts, target, restricted } = solver
-    const chain = engine.chainFor(state.board, state)
-    const cells = target.layoutOf(state) || (chain && !chain.adaptive ? layouts.layoutCells(chain.plan) : null)
-    const wanted = new Set(cells ? target.roomsIn(cells) : [])
-    const right = (board) => {
-      const active = engine.reachable(board)
-      const fits = cells ? (c, i) => wanted.has(i) && target.isMatch(cells[i], c) : (c) => c && !['path', 'architect', 'sacrificial', ...restricted].includes(c.id)
-      return board.flatMap((c, i) => (active.has(i) && fits(c, i) ? [i] : []))
+    const { engine, snake } = solver
+    const look = (board) => {
+      const found = engine.atlasRules(state).snake && snake.findSnake(board)
+      if (!found) return { stands: [...engine.reachable(board)].filter((i) => !['path', 'architect'].includes(board[i].id)), total: 30 }
+      const stands = found.arms.flatMap(snake.builtTiles).filter((i) => board[i].id !== 'path')
+      return { stands, total: stands.length + found.arms.flatMap(({ tiles, built }) => tiles.slice(built)).length }
     }
-    const now = right(state.board)
-    const total = cells ? target.layoutStatus(state.board, cells).total : state.farm.target
-    const value = { kind: cells ? (state.smithies || chain?.plan.forges ? 'smithies' : 'snake') : 'rooms', done: now.length, total, gain: right(built(state, marks)).filter((i) => !now.includes(i)) }
+    const now = look(state.board)
+    const after = look(built(state, marks))
+    const value = { kind: state.smithies || !engine.atlasRules(state).snake ? 'rooms' : 'snake', done: now.stands.length, total: Math.max(now.total, now.stands.length),
+      gain: after.stands.filter((i) => !now.stands.includes(i)) }
     grown = { key, value }
     return value
   }
 
-  // Сумка полная: что выбросить ради нового медальона, по порядку. Выбирает сайт, мы лишь спрашиваем его несколько раз подряд.
-  let spared = {}
+  // Сумка полная: что выбросить ради нового медальона. Первое слово за сайтом, остальное добавит temple.py.
   let spare = []
   let grew = null
-  function spares(left, marks) {
-    if (left.length < 6 || !solver) return []
-    const state = saved()
-    const key = JSON.stringify([left, state.board, state.rush, state.smithies, state.atlasReady, marks.map((m) => [m.i, m.name])])
-    if (spared.key === key) return spared.list
-    const board = built(state, marks)
-    const items = [...left]
-    const list = []
-    const add = (item, why) => { items.splice(items.lastIndexOf(item), 1); list.push({ item, why }) }
-    const shown = $('.controls [data-act^="spare:"]') // первый совет сайта уже на странице
-    const first = shown && state.inventory[Number(shown.dataset.act.split(':')[1])]
-    if (first && items.includes(first)) add(first, text($('small', shown)).replace(/^6\/6 · /, ''))
-    while (list.length < 3) {
-      const next = solver.state.spareMedallion({ ...state, board, inventory: [...items, ...Array(6 - items.length).fill('-')] })
-      if (!next) break
-      add(next.item, next.reason)
-    }
-    spared = { key, list }
-    return list
+  function spares(left) {
+    if (left.length < 6) return []
+    const { inventory } = saved()
+    return [...document.querySelectorAll('.controls .actions > [data-act^="spare:"]')].map((b) => ({
+      item: inventory[Number(b.dataset.act.split(':')[1])], why: text($('small', b)) })).filter((m) => left.includes(m.item))
   }
 
   let sent = ''
@@ -369,7 +406,7 @@
       guided,
       undo: !$('.maptop [data-act="undo"]')?.disabled,
       title: text($('.controls h2')),
-      loading: !!view && !!$('.controls [role="status"]'),
+      loading: !!view && !!$('.controls [role="status"]:not(.heard)'),
       marks: showing ? boardMarks(future) : [],
       rows: showing || !guided ? advice() : [],
       route: showing ? cells.flatMap((c, i) => (c.classList.contains('bossRoute') ? [[i, c.classList.contains('filled') ? 1 : 0]] : [])) : [],
@@ -379,7 +416,7 @@
       alt: open || guided || !alternative() ? '' : text(alternative()),
       dialog: open ? text($('#dialogtitle')) : '',
       edit: open ? editor() : null,
-      pick: open ? targets() : null,
+      pick: targets(),
       geometry,
       ...(rewards ? { rewards: true, unseen: rewards.unseen.length, marks: rewards.marks, optional: rewards.optional, rows: rewards.rows, route: [], rooms: [], view: '', undo: false, primary: '', alt: '', title: 'Rewards', loading: false } : {}),
       atlas: !!saved().atlasReady,
@@ -395,19 +432,15 @@
       const row = tenant(body.rows)
       if (row) body.rows = [...body.rows.filter((r) => r.text !== 'Move the Architect'), row]
     }
-    // в руке только эта карта: решать больше нечего, сайт расчёт не открывает
-    const alone = scan?.altar && !reviewing() && !guided && saved().phase === 'plan' && !saved().hand.length
-    if (alone) Object.assign(body, { view: 'plan', primary: '', alt: '' })
-    if (scan?.altar && body.view === 'plan' && !rewards && !open && solver && (alone || reviewing()) && !body.loading) {
-      const { row, clear } = sacrifice()
-      const later = !!window.sacrificed?.later
+    if (scan?.altar && body.view === 'plan' && !rewards && !open && !picking && solver && reviewing() && !body.loading) {
+      const { row, clear, ask, later } = sacrifice(body.marks)
       body.rows = later ? [...body.rows, row] : [row, ...body.rows]
       body.clear = clear
-      if (window.sacrificed && !(later && placing(body.marks))) body.altar = window.sacrificed.seen // оверлей ждёт зелёных рамок
-      if (window.sacrificed?.ask) Object.assign(body, { rows: [row], marks: [], medals: [], route: [] }) // от жертвы зависит весь ход
+      if ((offer() || given) && !later) body.altar = given || [] // оверлей ждёт зелёных рамок: подсказка игры могла закрыть часть
+      if (ask) Object.assign(body, { rows: [row], marks: [], medals: [], route: [] }) // от жертвы зависит весь ход
     }
     body.bag = pouch(body)
-    if (body.view === 'plan' && !rewards && !body.loading) spare = spares(body.bag || [], body.marks)
+    if (body.view === 'plan' && !rewards && !body.loading) spare = spares(body.bag || [])
     body.spare = spare
     if (body.view === 'plan' && !rewards && !guided && !body.loading && solver) grew = progress(body.marks)
     body.progress = showing && !rewards ? grew : null
@@ -423,69 +456,31 @@
   let kit = null
   async function recognizer() {
     if (kit) return kit
-    const [match, rooms, engine, encounters, icons] = await Promise.all(
-      ['capture-match', 'rooms', 'engine', 'encounters', 'icons'].map((m) => import(`/${m}.mjs`)))
-    const decode = async (blob) => {
-      const bitmap = await createImageBitmap(blob)
-      const c = new OffscreenCanvas(bitmap.width, bitmap.height).getContext('2d', { willReadFrequently: true })
-      c.drawImage(bitmap, 0, 0)
-      return match.imageData(c.getImageData(0, 0, bitmap.width, bitmap.height))
-    }
-    const all = await match.loadTemplates(async (p) => decode(await (await fetch(p)).blob()))
-    const cards = all.filter((t) => t.kind === 'room').map((t) => ({ ...t, pts: t.smoothed }))
-    return (kit = { match, rooms, engine, encounters, icons, decode, cards })
+    const [rooms, engine, encounters, icons] = await Promise.all(['rooms', 'engine', 'encounters', 'icons'].map((m) => import(`/${m}.mjs`)))
+    return (kit = { rooms, engine, encounters, icons })
   }
 
-  // Клетка, куда игра разрешает поставить карту: тонкая зелёная рамка и слабое свечение от краёв.
-  // Смотрим средний цвет: у пустой клетки он серый, у комнат и дорог красного больше, чем зелёного.
-  function green({ w, h, pixels }, cx, cy, dx, dy) {
-    const sum = [0, 0, 0]
-    let all = 0
-    for (let y = Math.ceil(cy - dy); y <= cy + dy; y++)
-      for (let x = Math.ceil(cx - dx); x <= cx + dx; x++) {
-        if (x < 0 || y < 0 || x >= w || y >= h || Math.abs(y - cy) / dy + Math.abs(x - cx) / dx > 1) continue
-        const k = 4 * (y * w + x)
-        for (let c = 0; c < 3; c++) sum[c] += pixels[k + c]
-        all++
-      }
-    return !!all && (sum[1] - sum[2]) / all > 6 && (sum[1] - sum[0]) / all > 1
-  }
-
-  // before: прошлый снимок этих же наград. Подсказка карты закрывает часть храма, поэтому клетки собираем с нескольких снимков.
-  async function readRewards(blob, before) {
-    const k = await recognizer()
-    const image = await k.decode(blob)
-    const s = image.w / scan.raw.width
-    const g = Object.fromEntries(Object.entries(scan.raw.geometry).map(([n, v]) => [n, v * s]))
-    const cards = []
-    for (let row = -11; row <= 11; row++) {
-      const y = g.y + 8 * g.dy + row * 1.035 * g.dx
-      if (y < g.dx || y > image.h - g.dx) continue
-      const [name, score, x0, y0] = k.match.bestMatch(image, k.cards, g.x - 13.03 * g.dx, y,
-        [0.74, 0.8, 0.86, 0.92].map((r) => r * g.dx), Math.ceil(g.dx * 0.12))
-      const id = k.cards.find((t) => t.name === name).id
-      if (score > 0.7 && k.rooms.restricted.includes(id))
-        cards.push({ id, spot: [x0 / image.w, y0 / image.w, (2.2 * g.dx) / image.w] })
-    }
-    const old = (before?.cards || []).map((c) => c.id)
+  // last: прошлый снимок этих же наград. Подсказка карты закрывает часть храма, поэтому клетки собираем с нескольких снимков.
+  async function readRewards(last) {
+    await recognizer()
+    const { raw } = scan
+    const w = raw.width
+    const cards = raw.rewards.items.flatMap((c, i) => {
+      const p = raw.rewards.positions[i]
+      return c ? [{ id: c.id, spot: [p.x / w, p.y / w, p.size / w] }] : []
+    })
+    const old = (last?.cards || []).map((c) => c.id)
     const same = cards.every(({ id }) => {
       const n = old.indexOf(id)
       if (n >= 0) old.splice(n, 1)
       return n >= 0
     })
-    if (!same) before = null
-    if (cards.length < (before ? 1 : 2)) return null
-    const hidden = scan.raw.hidden || []
-    const board = Array.from({ length: 81 }, (_, i) => scan.raw.board[i] || (hidden.includes(i) && before?.board[i]) || null)
-    const unseen = hidden.filter((i) => !board[i] && (!before || before.unseen.includes(i)))
-    const tiles = (before?.tiles || []).filter((i) => !board[i])
-    for (let i = 0; i < 81; i++) {
-      if (board[i] || tiles.includes(i)) continue
-      const cx = g.x + ((i % 9) - Math.floor(i / 9)) * g.dx
-      const cy = g.y + ((i % 9) + Math.floor(i / 9)) * g.dy
-      if (green(image, cx, cy, g.dx * 0.94, g.dy * 0.94)) tiles.push(i)
-    }
-    return { cards, tiles, picks: [], board, unseen: unseen.filter((i) => !tiles.includes(i)) }
+    if (!same) last = null
+    const hidden = raw.hidden || []
+    const board = Array.from({ length: 81 }, (_, i) => raw.board?.[i] || (hidden.includes(i) && last?.board[i]) || null)
+    const tiles = [...new Set([...(last?.tiles || []), ...(raw.lit || [])])].filter((i) => !board[i])
+    const unseen = hidden.filter((i) => !board[i] && !tiles.includes(i) && (!last || last.unseen.includes(i)))
+    return { cards, tiles, picks: [], board, unseen }
   }
 
   function planRewards() {
@@ -535,145 +530,75 @@
   }
 
   // ---------- снимок ----------
-  // Ответы про босса не нужны: храм после забега видно на самом снимке.
-  async function settle() {
-    for (let n = 0; n < 4; n++) {
-      const b = $('.controls [data-act="exitEvent"]') || $('.controls [data-act="skipBoss"]')
-      if (!b) return
-      b.click()
-      await sleep(40)
-    }
-  }
+  const ready = () => reviewing() && $('.controls .actions') && !$('.controls [role="status"]:not(.heard)')
 
-  // отдаём снимок сайту и ждём предпросмотр
+  // Отдаём снимок сайту. Он читает его и сразу применяет, а если места не распознал, спрашивает про них по одному.
   async function read(blob) {
     if (modal().open) modal().close()
     await sleep(30)
-    modal().innerHTML = '' // иначе за ответ примется прошлый предпросмотр
+    modal().innerHTML = '' // иначе за ответ примется прошлый вопрос
     const files = new DataTransfer()
     files.items.add(new File([blob], 'temple.png', { type: blob.type || 'image/png' }))
     scan = null
     document.body.dispatchEvent(new ClipboardEvent('paste', { clipboardData: files, bubbles: true }))
-    const seen = await until(() => $('.capture-preview', modal()) || $('.capture [role="alert"]', modal()))
-    if (!seen) return 'Сайт не ответил. Попробуй ещё раз.'
-    if (seen.matches('.capture-preview')) return ''
+    const trouble = () => $('.capture [role="alert"]', modal())
+    if (!(await until(() => trouble() || (scan && (!modal().open || $('#shotType', modal())))))) return 'Сайт не ответил. Попробуй ещё раз.'
+    if (!trouble()) return ''
+    if (scan?.raw.rewards) return '' // награды считаем сами: сайт ждёт, что ему показывали и прошлый ход
+    const why = text(trouble())
     modal().close()
-    return 'Храм не найден. Открой консоль храма так, чтобы был виден Атзири или вход.'
+    return why.startsWith('No temple found') ? 'Храм не найден. Открой консоль храма так, чтобы был виден Атзири или вход.' : why
   }
 
-  // после чтения снимка: спорная плитка, применение, расчёт хода
+  // после чтения снимка: спорное место или расчёт хода
   async function proceed() {
-    const go = $('.capture-actions .primary', modal())
-    if (!go || go.disabled) {
-      const why = text($('.capture .warning', modal()))
-      if (!why) {
-        quit()
-        return say('Ничего не изменилось.')
-      }
-      picking = true
-      return say(/duplicate/.test(why) ? 'Что-то прочитано неверно: две одинаковые особые комнаты или лишняя карта. Нажми на неё.' : why, 'warn')
-    }
-    if (go.dataset.shot === 'check') {
-      fixing = true
-      picking = false
-      const spots = [...modal().querySelectorAll('[data-shot].check')]
-      const first = spots.find((b) => b.dataset.shot.startsWith('board:')) || spots[0]
-      if (first) open(first.dataset.shot) // сразу к спорной плитке
-      await sleep(30)
+    const asked = modal().open && $('#shotType', modal()) && text($('#dialogtitle')).match(/^What’s at (?:([A-I])([1-9])|(card|medallion) (\d+))\?$/)
+    fixing = !!asked
+    if (asked) {
+      current = asked[1] ? ['board', 'ABCDEFGHI'.indexOf(asked[1]) + (asked[2] - 1) * 9] : [asked[3] === 'card' ? 'hand' : 'inventory', asked[4] - 1]
       return say('')
     }
-    fixing = picking = false
-    const covered = scan?.hidden || 0
-    const solving = go.hasAttribute('data-solve')
-    live = null
-    go.click() // руку запомнит обработчик клика ниже
-    if (!solving) {
-      await sleep(60)
-      const save = $('.controls [data-act="saveRun"], .controls .primary[data-act="unchanged"]')
-      if (save && !save.disabled) save.click()
-      await sleep(60)
-      const solve = $('.controls [data-act="solve"]')
-      if (solve && !solve.disabled) solve.click()
-      await sleep(60)
+    if (modal().open) {
+      const why = text($('.capture [role="alert"]', modal()))
+      modal().close()
+      return say(why || 'Сайт не ответил. Попробуй ещё раз.', 'error')
     }
-    if (!reviewing() && scan?.altar && !saved().hand.length) return say('')
+    current = fixed = null
+    const covered = scan?.hidden || 0
     if (!reviewing()) {
+      if (!scan?.hand.length) return say('Карт больше нет, запускай храм. После забега сними снова.')
       stuck = true
       return say('Снимок принят, но для расчёта нужен ещё шаг: нажми кнопку ниже.', 'warn')
     }
-    const ready = await until(() => $('.controls .actions') || $('.controls .primary[data-act="edit"]'), 40000)
-    if (!ready) return say('Расчёт затянулся. Попробуй снять ещё раз.', 'warn')
-    // ставить больше нечего: теперь очередь карты Sacrifice Room, считаем тот же снимок с ней
-    const turn = scan?.altar && !rewards && window.sacrificed?.later
-    if (turn && !placing(boardMarks(false)) && primary()?.dataset.act !== 'reroll') {
-      const old = giving
-      window.last = turn
-      giving = true
-      kept = scan
-      try {
-        const error = await read(await (await fetch('/__shot?' + Date.now())).blob())
-        if (error) return say(error, 'error')
-        return await proceed()
-      } finally {
-        giving = old
-      }
-    }
+    if (!(await until(ready, 40000))) return say('Расчёт затянулся. Попробуй снять ещё раз.', 'warn')
+    if (!scan?.hand.length) return say('Карт больше нет, запускай храм. После забега сними снова.')
+    await haggle()
     say(covered ? 'Подсказка закрыла ' + covered + ' плиток. Убери курсор с храма и сними ещё раз.' : '', covered ? 'warn' : 'info')
   }
 
   let queued = false // F7 нажали, пока читался прошлый снимок
-  async function runScan(again = false) {
+  async function runScan() {
     if (busy) {
-      queued = queued || !again
+      queued = true
       return
     }
     busy = true
-    kept = again ? scan : null
+    kept = fixed = given = null
     stuck = picking = fixing = false
-    const before = rewards
+    const last = rewards
     rewards = null
     try {
-      const blob = await (await fetch('/__shot?' + Date.now())).blob()
-      if (modal().open) modal().close()
-      await settle()
-      let error = await read(blob)
+      const error = await read(await (await fetch('/__shot?' + Date.now())).blob())
       if (error) return say(error, 'error')
-      const hand = scan.hand
-      if (!hand.length && !again) {
-        const found = await readRewards(blob, before)
-        if (found) {
-          rewards = found
-          modal().close()
-          planRewards()
-          return say('')
-        }
-        if (before) {
-          modal().close()
-          return say('Награды разложены, закрывай консоль.')
-        }
-        if (reviewing()) {
-          live = { items: (scan.raw.inventory?.items || []).filter(Boolean), board: scan.raw.board }
-          modal().close()
-          return say('Карт больше нет, запускай храм. После забега сними снова.')
-        }
-      }
-      // Новая рука = прошлый ход сыгран. Та же рука или её остаток = повторный снимок этого хода.
-      const isNew = !again && hand.length && !(lastHand && subset(hand, lastHand))
-      if (isNew && !$('#shotFinished', modal()) && reviewing()) {
-        // в прошлом ходу был босс: закрываем ход и читаем снимок заново
-        modal().close()
-        $('.controls [data-act="confirm"]')?.click()
-        await sleep(60)
-        await settle()
-        error = await read(blob)
-        if (error) return say(error, 'error')
-      }
-      const followed = $('#shotFinished', modal())
-      if (followed && !followed.checked && isNew) followed.click()
-      await sleep(30)
-      if (again) {
-        picking = true
+      if (scan.raw.rewards) {
+        rewards = await readRewards(last)
+        if (modal().open) modal().close()
+        planRewards()
         return say('')
+      }
+      if (last && !scan.hand.length) {
+        if (modal().open) modal().close()
+        return say('Награды разложены, закрывай консоль.')
       }
       await proceed()
     } catch (e) {
@@ -690,20 +615,12 @@
   // Игра выделила комнаты для карты Sacrifice Room, или сменился режим: считаем тот же снимок заново.
   async function give(tiles) {
     if (busy) return setTimeout(give, 100, tiles)
-    if (!scan?.altar || rewards) return
-    if (tiles) {
-      window.given = { tiles, key: null }
-      window.last = window.sacrificed?.later || window.last // карту уже взяли: дальше не откладываем
-    } else window.last = null
+    if (!scan?.altar || rewards || modal().open) return
+    given = tiles || null
     busy = giving = true
     kept = scan
     try {
-      const blob = await (await fetch('/__shot?' + Date.now())).blob()
-      if (modal().open) modal().close()
-      await settle()
-      const error = await read(blob)
-      if (error) say(error, 'error')
-      else await proceed()
+      await again()
     } catch (e) {
       say('Ошибка: ' + e.message, 'error')
     } finally {
@@ -756,8 +673,12 @@
       planRewards()
       return report()
     }
-    if (kind === 'fix') return scan ? runScan(true) : say('Сначала сними храм.')
-    if (modal().open) {
+    if (kind === 'fix') {
+      if (!scan) return say('Сначала сними храм.')
+      picking = true
+      return report()
+    }
+    if (modal().open || picking) {
       if (editor() || targets()) return correct(kind).catch((e) => say('Ошибка: ' + e.message, 'error'))
       modal().close()
     }
@@ -771,21 +692,15 @@
   }
 
   addEventListener('DOMContentLoaded', () => {
-    // поправил плитку: идём к следующей или сразу считаем
+    // ответил про место: сайт спрашивает про следующее или сразу считает
     document.addEventListener('click', (e) => {
-      if (!fixing || picking || !e.target.closest?.('[data-shot="save"], [data-shot="clear"], [data-shot="keep"]')) return
+      if (!fixing || !e.target.closest?.('[data-shot="save"], [data-shot="clear"], [data-shot="keep"]')) return
       setTimeout(async () => {
-        if (busy || !$('.capture-preview', modal())) return
+        if (busy) return
         busy = true
         try { await proceed() } catch (err) { say('Ошибка: ' + err.message, 'error') } finally { busy = false }
       }, 30)
     })
-    // снимок принят, программой или вручную после правки: запоминаем карты этого хода
-    document.addEventListener('click', (e) => {
-      if (!e.target.closest?.('[data-shot="apply"], [data-shot="only"]') || !scan?.hand.length) return
-      lastHand = scan.hand
-      localStorage.setItem('bridge-hand', JSON.stringify(lastHand))
-    }, true)
     let timer
     new MutationObserver(() => {
       clearTimeout(timer)
@@ -794,7 +709,7 @@
     const events = new EventSource('/__events')
     events.onopen = () => { sent = ''; report() }
     // сайт обновился: перезагружаемся, когда не заняты снимком и правкой
-    const reload = () => (busy || modal().open || rewards ? setTimeout(reload, 1000) : location.reload())
+    const reload = () => (busy || modal().open || rewards || picking ? setTimeout(reload, 1000) : location.reload())
     events.onmessage = ({ data }) => (data === 'scan' ? runScan() : data === 'reload' ? reload() : data.startsWith('give:') ? give(data.slice(5).split(',').map(Number)) : press(data))
   })
 })()
