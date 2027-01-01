@@ -75,7 +75,7 @@ You can change the hotkeys in the settings. They work only while the game is in 
 
 **36 Atlas points**: if you have every Temple Atlas point, tick the box in the settings so tier IV rooms are taken into account.
 
-**Crystal counter**: turn on "Crystal counter on screen" in the settings, and a small badge always shows your energised crystals, such as 14/60. The number comes from the Temple Console and from the Vaal Beacon tooltip on a map, where the crystal you are taking is already added. While the settings are open, you can drag the badge anywhere. Beacon tooltips are read only in the English game client. The counter takes a few percent of the CPU, so it is off by default.
+**Crystal counter**: turn on "Crystal counter on screen" in the settings, and a small badge always shows your energised crystals, such as 14/60. The number comes from the Temple Console and from the Vaal Beacon tooltip on a map, where the crystal you are taking is already added. While the settings are open, you can drag the badge anywhere. Beacon tooltips are read only in the English game client. The counter takes a few percent of the CPU, so it is off by default. You can also choose how often it checks the screen: less often means less load, but a beacon tooltip can be missed.
 
 **Streaming or recording?** Turn on "Show on streams and screen recordings" in the settings: by default the overlay hides from screen capture, so viewers in Discord or OBS do not see it. Share the whole screen, not just the game window.
 

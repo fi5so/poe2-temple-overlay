@@ -161,6 +161,9 @@ OWN = {
     'Показывать на стриме и записи экрана': 'Show on streams and screen recordings',
     'Номера комнат на храме': 'Room numbers on the temple',
     'Счётчик кристаллов на экране': 'Crystal counter on screen',
+    'Как часто смотреть на экран, раз в … секунд': 'Check the screen every … seconds',
+    'Реже: меньше нагрузка, но табличку маяка на карте можно пропустить. В консоли храма число прочитается всегда.':
+        'Less often means less load, but a beacon tooltip on a map can be missed. The Temple Console is always read.',
     'Пока открыты настройки, счётчик можно перетащить мышкой.': 'While the settings are open, you can drag the counter with the mouse.',
     'пора в храм': 'time to run', 'открой консоль храма': 'open the Temple Console',
     'Список ходов рядом с храмом': 'Move list next to the temple', 'Размер панели': 'Panel size',

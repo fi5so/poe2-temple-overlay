@@ -23,7 +23,7 @@ import look
 import medallions
 from lang import tr
 
-VERSION = '1.6.14'
+VERSION = '1.6.15'
 NAME = 'Temple Builder Overlay'
 
 CODE = Path(__file__).resolve().parent  # файлы программы; в exe это временная папка
@@ -52,7 +52,7 @@ ORIGIN = f'http://127.0.0.1:{PORT}'
 
 def save(**changes):
     CFG.update(changes)
-    keep = ('keys', 'language', 'mode', 'atlas', 'list', 'names', 'count', 'crystals', 'light', 'gems', 'tray', 'with_game', 'size', 'updates', 'stream', 'panel', 'bag')
+    keep = ('keys', 'language', 'mode', 'atlas', 'list', 'names', 'count', 'count_every', 'crystals', 'light', 'gems', 'tray', 'with_game', 'size', 'updates', 'stream', 'panel', 'bag')
     MINE.write_text(json.dumps({k: CFG[k] for k in keep}, ensure_ascii=False, indent=2), encoding='utf-8')
 
 
@@ -864,8 +864,8 @@ class Overlay:
             save(stream=not CFG['stream'])
             for g in (self.board, self.panel, self.picker, self.setup, self.pouch, self.hello, self.gems):
                 g.veil()
-        elif what == 'size':
-            save(size=int(value))
+        elif what in ('size', 'count_every'):
+            save(**{what: int(value)})
         elif what == 'panel':
             fresh = json.loads((CODE / 'config.json').read_text(encoding='utf-8'))
             save(panel=fresh['panel'], bag=fresh['bag'], gems=fresh['gems'])
@@ -1386,6 +1386,10 @@ class Overlay:
             s.check(tr('Номера комнат на храме'), 'set:names', CFG['names'])
             s.check(tr('Счётчик кристаллов на экране'), 'set:count', CFG['count'])
             if CFG['count']:
+                s.text(tr('Как часто смотреть на экран, раз в … секунд'), look.DIM, 14)
+                s.buttons([(f'{n / 1000:g}'.replace('.', ',' if lang.language == 'ru' else '.'), f'set:count_every:{n}', 'on' if CFG['count_every'] == n else '', None)
+                           for n in (50, 100, 200, 500, 1000)])
+                s.text(tr('Реже: меньше нагрузка, но табличку маяка на карте можно пропустить. В консоли храма число прочитается всегда.'), look.DIM, 13)
                 s.text(tr('Пока открыты настройки, счётчик можно перетащить мышкой.'), look.DIM, 13)
             s.check(tr('Показывать на стриме и записи экрана'), 'set:stream', CFG['stream'])
             s.line()
@@ -1788,7 +1792,7 @@ def count_crystals():
     """Следит за числом кристаллов: в консоли оно внизу, на карте на долю секунды всплывает в табличке маяка."""
     checked = rested = 0
     while True:
-        time.sleep(.05)     # табличка живёт меньше двух десятых секунды
+        time.sleep(max(20, CFG['count_every']) / 1000)   # табличка живёт меньше двух десятых секунды: реже можно и пропустить
         try:
             h = in_front() if CFG['count'] else None
             if not h:

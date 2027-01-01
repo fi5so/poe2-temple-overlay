@@ -8,6 +8,10 @@ In-game overlay for the Vaal temple in Path of Exile 2: shows right on the tiles
 - Reads the temple by itself when the console opens. F7 reads it again by hand.
 - English and Russian, your own hotkeys (Shift+F7).
 
+**New in 1.6.15**
+
+- Crystal counter: choose how often it checks the screen, from every 0.05 to every 1 second. Less often means less CPU load. At 0.1 the load is about a third lower and beacon tooltips should still be caught; at 0.2 and slower some of them will be missed. The Temple Console is always read.
+
 **New in 1.6.14**
 
 - Fixed: "No temple found" on every scan. The Temple Solver site was rebuilt at the end of December and the overlay could no longer read its answer.

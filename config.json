@@ -6,6 +6,7 @@
   "list": true,
   "names": true,
   "count": false,
+  "count_every": 50,
   "crystals": [],
   "light": 1,
   "gems": [],
